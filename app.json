@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "SmartAid",
+    "slug": "smartaid",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+
+    "plugins": [
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow SmartAid to access your camera for AI-powered assistance.",
+          "microphonePermission": "Allow SmartAid to access your microphone for voice commands."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow SmartAid to access your location for safety features."
+        }
+      ],
+      "expo-av",
+      "expo-notifications",
+      "expo-font"
+    ],
+
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.anonymous.smartaid",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow SmartAid to access your camera for AI-powered assistance.",
+        "NSMicrophoneUsageDescription": "Allow SmartAid to access your microphone for voice and video features.",
+        "NSLocationWhenInUseUsageDescription": "Allow SmartAid to access your location for safety features."
+      }
+    },
+
+    "android": {
+      "package": "com.anonymous.smartaid",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "usesCleartextTraffic": true
+    },
+
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+
+    "extra": {
+      "eas": {
+        "projectId": "6ff7e8fe-7c9b-4cc2-a467-ccef35cbd19b"
+      }
+    }
+  }
+}
