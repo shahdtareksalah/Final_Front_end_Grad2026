@@ -16,7 +16,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { colors } from '../theme/colors';
-import { apiPost, saveTokens } from '../api/client';
+import { apiPost, saveTokens, apiGet } from '../api/client';
+import { useContext } from 'react';
+import { AuthContext } from '../context/AuthContext';
 
 export function CreateAccountScreen({ navigation }: any) {
   const [fullName, setFullName] = useState('');
@@ -28,6 +30,7 @@ export function CreateAccountScreen({ navigation }: any) {
 
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const auth = useContext(AuthContext);
 
   const roles = [
     { id: 'visually_impaired', label: 'Visually Impaired', icon: 'eye-off-outline' },
@@ -61,6 +64,10 @@ export function CreateAccountScreen({ navigation }: any) {
         if (data && typeof data === 'object') {
           const tokenPayload = data as { access?: string; refresh?: string };
           await saveTokens({ access: tokenPayload.access, refresh: tokenPayload.refresh });
+        }
+        const { response: meRes, data: meData } = await apiGet('/users/me/');
+        if (meRes.ok && meData) {
+          auth.setUser(meData as any);
         }
         if (role === 'parent') {
           navigation.navigate('LinkChild');

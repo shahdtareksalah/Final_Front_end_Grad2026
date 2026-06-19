@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,14 @@ import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
+import { AuthContext } from '../context/AuthContext';
 
 export function EmergencyContactScreen({ navigation }: any) {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [relationship, setRelationship] = useState('');
   const { setEmergencyPhone } = useSafety();
+  const auth = useContext(AuthContext);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -75,14 +77,24 @@ export function EmergencyContactScreen({ navigation }: any) {
             title="Save Contact"
             onPress={async () => {
               await setEmergencyPhone(phone);
-              navigation.replace('Home');
+              if (auth?.user?.role === 'visually_impaired') {
+                navigation.replace('CameraAssistance');
+              } else {
+                navigation.replace('Home');
+              }
             }}
             style={styles.saveBtn}
           />
           <Button
             title="Skip for now"
             variant="outline"
-            onPress={() => navigation.replace('Home')}
+            onPress={() => {
+              if (auth?.user?.role === 'visually_impaired') {
+                navigation.replace('CameraAssistance');
+              } else {
+                navigation.replace('Home');
+              }
+            }}
             style={styles.skipBtn}
           />
           <Text style={styles.footer}>You can update this information later in Settings</Text>

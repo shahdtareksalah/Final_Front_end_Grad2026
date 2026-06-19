@@ -295,7 +295,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
 
   const linkChild = async (childIdentifier: string) => {
     const { response, data } = await apiPost('/locations/link-child/', {
-      dependent_email: childIdentifier,
+      email: childIdentifier,
     });
     if (!response.ok) {
       const message =

@@ -19,11 +19,15 @@ import { colors } from '../theme/colors';
 
 function getApiErrorMessage(data: unknown, fallback: string) {
   if (data && typeof data === 'object') {
-    const payload = data as { message?: unknown; detail?: unknown; dependent_email?: unknown };
+    const payload = data as { message?: unknown; detail?: unknown; dependent_email?: unknown; email?: unknown };
     if (typeof payload.message === 'string' && payload.message.trim()) return payload.message;
     if (typeof payload.detail === 'string' && payload.detail.trim()) return payload.detail;
     if (Array.isArray(payload.dependent_email) && payload.dependent_email.length > 0) {
       const firstError = payload.dependent_email[0];
+      if (typeof firstError === 'string' && firstError.trim()) return firstError;
+    }
+    if (Array.isArray(payload.email) && payload.email.length > 0) {
+      const firstError = payload.email[0];
       if (typeof firstError === 'string' && firstError.trim()) return firstError;
     }
   }
@@ -53,7 +57,7 @@ export function LinkChildScreen({ navigation }: any) {
     setLoading(true);
     try {
       const { response, data } = await apiPost('/locations/link-child/', {
-        dependent_email: trimmedEmail,
+        email: trimmedEmail,
       });
 
       if (response.ok) {
@@ -65,7 +69,7 @@ export function LinkChildScreen({ navigation }: any) {
       console.log('[LinkChild] Request failed', {
         status: response.status,
         url: '/locations/link-child/',
-        requestBody: { dependent_email: trimmedEmail },
+        requestBody: { email: trimmedEmail },
         responseData: data,
       });
       const errorMessage = getApiErrorMessage(

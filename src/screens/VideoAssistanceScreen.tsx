@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState, useRef } from 'react';
+import React, { useEffect, useCallback, useState, useRef, useContext } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   Platform,
   PermissionsAndroid,
 } from 'react-native';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
@@ -21,6 +21,7 @@ import { useLightSonification } from '../utils/lightSonification';
 import { startWebRTCSession, stopWebRTCSession, WebRTCSession } from '../services/webrtcService';
 import { AlertWebSocketClient, AlertMessage, BboxEntry } from '../services/alertWebSocket';
 import { AssistantWebSocketClient } from '../services/assistantService';
+import { AuthContext } from '../context/AuthContext';
 
 import { CameraView } from 'expo-camera';
 import { Audio } from 'expo-av';
@@ -50,7 +51,7 @@ const playBeep = async (base64Sound: string) => {
     );
     sound.setOnPlaybackStatusUpdate((status) => {
       if (status.isLoaded && status.didJustFinish) {
-        sound.unloadAsync().catch(() => {});
+        sound.unloadAsync().catch(() => { });
       }
     });
   } catch (err) {
@@ -59,6 +60,9 @@ const playBeep = async (base64Sound: string) => {
 };
 
 export function VideoAssistanceScreen({ navigation }: Props) {
+  const auth = useContext(AuthContext);
+  const isVisuallyImpaired = auth?.user?.role === 'visually_impaired';
+
   const [isAssistanceActive, setIsAssistanceActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [pulseAnim] = useState(new Animated.Value(1));
@@ -132,7 +136,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   const stopProcessMusic = useCallback(async () => {
     if (processMusicRef.current) {
-      try { await processMusicRef.current.stopAsync(); await processMusicRef.current.unloadAsync(); } catch {}
+      try { await processMusicRef.current.stopAsync(); await processMusicRef.current.unloadAsync(); } catch { }
       processMusicRef.current = null;
     }
   }, []);
@@ -172,7 +176,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
         { shouldPlay: true, isLooping: true, volume: 0.15 }
       );
       processMusicRef.current = sound;
-    } catch {}
+    } catch { }
   }, [stopProcessMusic]);
 
   // Voice-query assistant state
@@ -227,7 +231,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       assistantWsRef.current = null;
     }
     if (recordingRef.current) {
-      recordingRef.current.stopAndUnloadAsync().catch(() => {});
+      recordingRef.current.stopAndUnloadAsync().catch(() => { });
       recordingRef.current = null;
     }
     lightStop();
@@ -254,7 +258,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     if (askSoundRef.current) {
       askSoundRef.current.unloadAsync();
     }
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     isAskingRef.current = true;
     setIsListening(false);
@@ -314,7 +318,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   }, [askLoading, captureWithLiveCamera, startProcessMusic, stopProcessMusic]);
 
   const handleCommunicate = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     isCommunicatingRef.current = true;
     setIsListening(false);
@@ -376,7 +380,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Nearest ---
   const handleNearest = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
     isNearestRef.current = true;
@@ -418,7 +422,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Cards ---
   const handleCards = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
     isCardsRef.current = true;
@@ -460,7 +464,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Products ---
   const handleProducts = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
     isProductsRef.current = true;
@@ -502,7 +506,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Money ---
   const handleMoney = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
     isMoneyRef.current = true;
@@ -549,7 +553,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Light (sensor + frequency sound) ---
   const handleLight = useCallback(() => {
-    Voice.stop().catch(() => {});
+    Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
     isLightRef.current = true;
@@ -573,8 +577,15 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   const goBack = useCallback(() => {
     stopAssistance();
-    navigation.goBack();
-  }, [navigation, stopAssistance]);
+    if (isVisuallyImpaired) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Login' }],
+      });
+    } else {
+      navigation.goBack();
+    }
+  }, [navigation, stopAssistance, isVisuallyImpaired]);
 
   useEffect(() => {
     if (isListening && !isAssistanceActive) {
@@ -596,7 +607,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       const text = isString ? msg : msg.message;
 
       if (!text.trim() || text.trim().toLowerCase() === 'clear') return;
-      
+
       if (isString) {
         setLastAlert(text);
         Speech.stop();
@@ -863,7 +874,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       return () => {
         isFocused = false;
         isVoiceListeningRef.current = false;
-        Voice.destroy().then(() => Voice.removeAllListeners()).catch(() => {});
+        Voice.destroy().then(() => Voice.removeAllListeners()).catch(() => { });
         setIsListening(false);
       };
     }, []),
@@ -941,7 +952,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
                         if (askSoundRef.current) {
                           await askSoundRef.current.replayAsync();
                         }
-                      } catch {}
+                      } catch { }
                     }}
                   >
                     <Ionicons name="volume-high" size={20} color={colors.white} />
@@ -1095,17 +1106,17 @@ export function VideoAssistanceScreen({ navigation }: Props) {
                           width: `${Math.min(lightLux / 100, 1) * 100}%`,
                           backgroundColor:
                             lightLux < 10 ? '#FF3B30' :
-                            lightLux < 100 ? '#FFCC00' : '#4CD964',
+                              lightLux < 100 ? '#FFCC00' : '#4CD964',
                         },
                       ]}
                     />
                   </View>
                   <Text style={styles.askResultText}>
                     {lightLux < 10 ? 'Very dark' :
-                     lightLux < 50 ? 'Dark' :
-                     lightLux < 200 ? 'Indoor light' :
-                     lightLux < 1000 ? 'Bright' :
-                     lightLux < 5000 ? 'Very bright' : 'Direct sunlight'}
+                      lightLux < 50 ? 'Dark' :
+                        lightLux < 200 ? 'Indoor light' :
+                          lightLux < 1000 ? 'Bright' :
+                            lightLux < 5000 ? 'Very bright' : 'Direct sunlight'}
                   </Text>
                 </>
               )}
@@ -1191,8 +1202,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
           ) : null}
 
           {isVerifying ? (
-            <TouchableOpacity 
-              style={[StyleSheet.absoluteFill, styles.accessibleOverlay, { zIndex: 999 }]} 
+            <TouchableOpacity
+              style={[StyleSheet.absoluteFill, styles.accessibleOverlay, { zIndex: 999 }]}
               onPress={confirmTranscription}
               accessibilityLabel="Tap to confirm, or say no to cancel"
             >

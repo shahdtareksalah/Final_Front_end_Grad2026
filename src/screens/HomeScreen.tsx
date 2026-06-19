@@ -101,7 +101,7 @@ export function HomeScreen({ navigation }: any) {
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
+
         {/* Welcome Section */}
         <View style={styles.welcomeSection}>
           <Text style={styles.welcomeTitle}>Welcome back,</Text>
@@ -133,7 +133,7 @@ export function HomeScreen({ navigation }: any) {
         </View>
 
         {/* Real-Time AI Assistant */}
-        <Text style={styles.sectionHeading}>AI Assistant</Text>
+        {/* <Text style={styles.sectionHeading}>AI Assistant</Text>
         <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('RealTimeAI')}>
           <View style={styles.card}>
             <View style={styles.featureRow}>
@@ -147,7 +147,7 @@ export function HomeScreen({ navigation }: any) {
               <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
             </View>
           </View>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         {/* Dashboard Section */}
         <Text style={styles.sectionHeading}>Dashboard</Text>
@@ -201,7 +201,7 @@ export function HomeScreen({ navigation }: any) {
         </TouchableOpacity>
 
         {/* Voice Navigation */}
-        <View style={styles.card}>
+        {/* <View style={styles.card}>
           <View style={styles.statusRow}>
             <Text style={styles.cardTitle}>Voice Navigation</Text>
             {isProcessingSpeech ? <ActivityIndicator color={colors.primary} /> : null}
@@ -229,7 +229,7 @@ export function HomeScreen({ navigation }: any) {
           </View>
           {isRecording ? <Text style={styles.recordingText}>Recording in progress...</Text> : null}
           {!!heardPhrase ? <Text style={styles.voiceHeard}>Recognized: {heardPhrase}</Text> : null}
-        </View>
+        </View> */}
 
         {/* Quick Tip */}
         <View style={styles.card}>

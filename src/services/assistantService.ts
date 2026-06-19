@@ -1,4 +1,4 @@
-const ASSISTANT_WS_URL = 'ws://192.168.1.138:8001/ws/assistant/';
+import { ASSISTANT_WS_URL } from '../config/api';
 
 export type AssistantStatus = 'transcribing' | 'thinking';
 

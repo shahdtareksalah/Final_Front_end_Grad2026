@@ -46,10 +46,16 @@ export function LoginScreen({ navigation }: any) {
           await saveTokens({ access: tokenPayload.access, refresh: tokenPayload.refresh });
         }
         const { response: meRes, data: meData } = await apiGet('/users/me/');
+        let userRole = '';
         if (meRes.ok && meData) {
           auth.setUser(meData as any);
+          userRole = (meData as any).role;
         }
-        navigation.replace('Home');
+        if (userRole === 'visually_impaired') {
+          navigation.replace('CameraAssistance');
+        } else {
+          navigation.replace('Home');
+        }
         return;
       }
 

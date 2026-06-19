@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// export const API_BASE_URL = 'http://192.168.1.107:8000';
- export const API_BASE_URL = 'http://192.168.1.138:8000';
+import { API_BASE_URL } from '../config/api';
+export { API_BASE_URL };
 
 export const API_PATHS = {
   read: '/ai/read/',
