@@ -1,22 +1,22 @@
 export const colors = {
   // Primary
-  primary: '#1A2B40',
-  primaryDark: '#10142A',
+  primary: '#111844',
+  primaryDark: '#080C22',
   // Backgrounds
   background: '#FFFFFF',
-  backgroundDark: '#10142A',
-  cardDark: '#1E2A3D',
-  cardLight: '#F0F2F5',
+  backgroundDark: '#111844',
+  cardDark: '#232B5B',
+  cardLight: '#EAE0CF',
   // Text
-  textPrimary: '#222222',
-  textSecondary: '#666666',
-  textLight: '#AAAAAA',
+  textPrimary: '#111844',
+  textSecondary: '#4B5694',
+  textLight: '#7288AE',
   textOnPrimary: '#FFFFFF',
   textOnDark: '#FFFFFF',
   // UI
   white: '#FFFFFF',
-  border: '#E0E0E0',
-  inputBg: '#F5F5F5',
+  border: '#7288AE',
+  inputBg: '#EAE0CF',
   // Status
   success: '#22C55E',
   warning: '#F59E0B',

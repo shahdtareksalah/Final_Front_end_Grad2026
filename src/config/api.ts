@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 // Centralized backend IP/Host address
 // Update this single value when your local IP or ngrok address changes.
-export const BACKEND_HOST: string = '192.168.1.20'; // ⚠️ اتأكدي إن الـ IP ده هو الحالي بتاع جهازك من ipconfig
+export const BACKEND_HOST: string = '192.168.1.94'; // ⚠️ اتأكدي إن الـ IP ده هو الحالي بتاع جهازك من ipconfig
 
 // Ports for backend services
 export const DJANGO_PORT = '8000';

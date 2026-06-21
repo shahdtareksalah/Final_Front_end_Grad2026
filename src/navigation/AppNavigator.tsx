@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { CreateAccountScreen } from '../screens/CreateAccountScreen';
 import { SignupScreen } from '../screens/SignupScreen';
@@ -22,6 +23,7 @@ import { RealTimeAIScreen } from '../screens/RealTimeAIScreen';
 import { colors } from '../theme/colors';
 
 export type RootStackParamList = {
+  Onboarding: undefined;
   Login: undefined;
   Signup: undefined;
   CreateAccount: undefined;
@@ -33,7 +35,7 @@ export type RootStackParamList = {
   CameraAssistance: undefined;
   OCR: { autoRead?: boolean } | undefined;
   ParentDashboard: undefined;
-  ParentDashboardLocation: undefined;
+  ParentDashboardLocation: { dependentId: string; dependentName: string };
   AdminDashboard: undefined;
   Settings: undefined;
   LinkChild: undefined;
@@ -48,13 +50,14 @@ export function AppNavigator() {
   return (
     <NavigationContainer>
       <Stack.Navigator
-        initialRouteName="Login"
+        initialRouteName="Onboarding"
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
           animation: 'slide_from_right',
         }}
       >
+        <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
