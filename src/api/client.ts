@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { API_BASE_URL } from '../config/api';
-export { API_BASE_URL };
+// 💡 هنا تقدري تغيري الـ IP المباشر بتاع جهازك اللي شغال عليه سيرفر Django بكل سهولة
+// export const API_BASE_URL = 'http://192.168.1.107:8000';
+export const API_BASE_URL = 'http://192.168.1.94:8000';
 
 export const API_PATHS = {
   read: '/ai/read/',
@@ -29,6 +30,7 @@ export type DashboardStatsResponse = {
 
 const ACCESS_TOKEN_KEY = 'smartaid_access_token';
 const REFRESH_TOKEN_KEY = 'smartaid_refresh_token';
+const SAVED_PASSWORD_PREFIX = 'saved_password_';
 
 type HttpMethod = 'GET' | 'POST' | 'DELETE';
 
@@ -62,17 +64,24 @@ function buildUrl(path: string) {
   return `${API_BASE_URL}${path}`;
 }
 
+/* ── Token storage (AsyncStorage) ─────────────────────────────────── */
+
 export async function saveTokens(tokens: { access?: string; refresh?: string }) {
+  const operations: Promise<void>[] = [];
   if (tokens.access) {
-    await AsyncStorage.setItem(ACCESS_TOKEN_KEY, tokens.access);
+    operations.push(AsyncStorage.setItem(ACCESS_TOKEN_KEY, tokens.access));
   }
   if (tokens.refresh) {
-    await AsyncStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh);
+    operations.push(AsyncStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh));
   }
+  await Promise.all(operations);
 }
 
 export async function clearTokens() {
-  await Promise.all([AsyncStorage.removeItem(ACCESS_TOKEN_KEY), AsyncStorage.removeItem(REFRESH_TOKEN_KEY)]);
+  await Promise.all([
+    AsyncStorage.removeItem(ACCESS_TOKEN_KEY),
+    AsyncStorage.removeItem(REFRESH_TOKEN_KEY),
+  ]);
 }
 
 export async function getStoredTokens() {
@@ -83,28 +92,36 @@ export async function getStoredTokens() {
   return { access, refresh };
 }
 
-async function refreshAccessToken() {
+export async function refreshAccessToken() {
   const { refresh } = await getStoredTokens();
   if (!refresh) return null;
 
-  const response = await fetch(buildUrl('/users/token/refresh/'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ refresh }),
-  });
+  try {
+    const url = buildUrl('/users/token/refresh/');
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+      },
+      body: JSON.stringify({ refresh }),
+    });
 
-  const data = await parseResponseBody(response);
-  if (!response.ok || !data || typeof data !== 'object' || !('access' in data)) {
-    await clearTokens();
+    const data = await parseResponseBody(response);
+    if (!response.ok || !data || typeof data !== 'object' || !('access' in data)) {
+      await clearTokens();
+      return null;
+    }
+
+    const payload = data as { access: string; refresh?: string };
+    await saveTokens({ access: payload.access, refresh: payload.refresh ?? refresh });
+    return payload.access;
+  } catch (err) {
     return null;
   }
-
-  const nextAccess = String((data as { access: string }).access);
-  await saveTokens({ access: nextAccess, refresh });
-  return nextAccess;
 }
+
+/* ── API requests ─────────────────────────────────────────────────── */
 
 export async function apiRequest(path: string, options: RequestOptions = {}) {
   const { method = 'GET', body, requiresAuth = true, headers: customHeaders, isFormData = false } = options;
@@ -112,11 +129,17 @@ export async function apiRequest(path: string, options: RequestOptions = {}) {
   const { access } = await getStoredTokens();
 
   const execute = async (token: string | null) => {
-    const headers: Record<string, string> = isFormData ? { 'Content-Type': 'multipart/form-data' } : { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
+    if (!isFormData) {
+      headers['Content-Type'] = 'application/json';
+    } else {
+      headers['Content-Type'] = 'multipart/form-data';
+    }
     
     if (customHeaders) {
       Object.assign(headers, customHeaders);
-    } if (requiresAuth && token) {
+    } 
+    if (requiresAuth && token) {
       headers.Authorization = `Bearer ${token}`;
     }
 
@@ -150,11 +173,13 @@ export const apiGet = (path: string, requiresAuth = true) =>
 
 export const apiPost = (path: string, body: unknown, requiresAuth = true) =>
   apiRequest(path, { method: 'POST', body, requiresAuth });
+
 export const apiPostFormData = (path: string, body: FormData, requiresAuth = true) =>
   apiRequest(path, { method: 'POST', body, requiresAuth, isFormData: true });
 
 export const apiDelete = (path: string, body?: unknown, requiresAuth = true) =>
   apiRequest(path, { method: 'DELETE', body, requiresAuth });
+
 export function createImageFormData(imageUri: string) {
   const formData = new FormData();
   formData.append(
@@ -165,9 +190,105 @@ export function createImageFormData(imageUri: string) {
       type: 'image/jpeg',
     } as unknown as Blob
   );
-
   return formData;
 }
+
+/* ── Email Verification ────────────────────────────────────────── */
+
+export async function verifyEmail(token: string) {
+  try {
+    const response = await fetch(buildUrl(`/users/verify-email/${token}/`), {
+      method: 'GET',
+      headers: { 'ngrok-skip-browser-warning': 'true' },
+    });
+    const data = await parseResponseBody(response);
+    return { response, data };
+  } catch (err) {
+    return { response: null, data: { error: 'Network error. Please check your connection.' } };
+  }
+}
+
+export async function resendVerification(email: string) {
+  try {
+    const response = await fetch(buildUrl('/users/resend-verification/'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+      },
+      body: JSON.stringify({ email }),
+    });
+    const data = await parseResponseBody(response);
+    return { response, data };
+  } catch (err) {
+    return { response: null, data: { error: 'Network error. Please check your connection.' } };
+  }
+}
+
+/* ── Magic Link ────────────────────────────────────────────────── */
+
+export async function registerMagic(data: {
+  full_name: string; email: string; phone_number: string; role: string; fcm_token?: string;
+}) {
+  try {
+    const response = await fetch(buildUrl('/users/register-magic/'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+      body: JSON.stringify(data),
+    });
+    const resData = await parseResponseBody(response);
+    return { response, data: resData };
+  } catch (err) {
+    return { response: null, data: { error: 'Network error. Please check your connection.' } };
+  }
+}
+
+export async function loginMagic(email: string) {
+  try {
+    const response = await fetch(buildUrl('/users/login-magic/'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+      body: JSON.stringify({ email }),
+    });
+    const resData = await parseResponseBody(response);
+    return { response, data: resData };
+  } catch (err) {
+    return { response: null, data: { error: 'Network error. Please check your connection.' } };
+  }
+}
+
+export async function magicLogin(token: string) {
+  try {
+    const response = await fetch(buildUrl(`/users/magic-login/${token}/`), {
+      method: 'GET',
+      headers: { 'ngrok-skip-browser-warning': 'true' },
+    });
+    const resData = await parseResponseBody(response);
+    return { response, data: resData };
+  } catch (err) {
+    return { response: null, data: { error: 'Network error. Please check your connection.' } };
+  }
+}
+
+/* ── Saved Password (AsyncStorage) ───────────────────────────────── */
+
+function savedPasswordKey(email: string) {
+  return SAVED_PASSWORD_PREFIX + email.trim().toLowerCase();
+}
+
+export async function savePassword(email: string, password: string) {
+  await AsyncStorage.setItem(savedPasswordKey(email), password);
+}
+
+export async function getSavedPassword(email: string) {
+  return AsyncStorage.getItem(savedPasswordKey(email));
+}
+
+export async function clearSavedPassword(email: string) {
+  await AsyncStorage.removeItem(savedPasswordKey(email));
+}
+
+/* ── Error & Dashboard Handling ───────────────────────────────────── */
 
 export function extractApiErrorMessage(data: unknown, status: number) {
   if (data && typeof data === 'object') {
@@ -179,7 +300,6 @@ export function extractApiErrorMessage(data: unknown, status: number) {
       return payload.non_field_errors.join(', ');
     }
   }
-
   if (status === 400) return 'Bad request. Please capture a valid image and try again.';
   return `Request failed with status ${status}.`;
 }

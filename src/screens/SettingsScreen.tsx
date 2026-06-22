@@ -8,7 +8,12 @@ import { Button } from '../components/Button';
 import { colors } from '../theme/colors';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { Input } from '../components/Input';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafety } from '../context/SafetyContext';
+import { useNotifications } from '../context/NotificationsContext';
+import { resetCurrentUserId } from '../context/CallContext';
+import { clearTokens } from '../api/client';
+import { clearPushTokenMemo } from '../services/notificationService';
 
 type Props = { navigation: NativeStackNavigationProp<RootStackParamList, 'Settings'> };
 
@@ -58,11 +63,35 @@ const rowStyles = StyleSheet.create({
 });
 
 export function SettingsScreen({ navigation }: Props) {
-  const { emergencyPhone, setEmergencyPhone, setSafeZoneFromCurrentLocation, requestLocationPermissions, safeZone } =
+  const { emergencyPhone, setEmergencyPhone, setSafeZoneFromCurrentLocation, requestLocationPermissions, safeZone, resetSafety } =
     useSafety();
+  const { resetNotifications } = useNotifications();
   const [phoneDraft, setPhoneDraft] = useState(emergencyPhone);
   const [zoneName, setZoneName] = useState(safeZone?.name ?? 'Home');
   const [radiusMeters, setRadiusMeters] = useState(String(safeZone?.radiusMeters ?? 400));
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // دالة الـ Logout المحترفة المدمجة بالكامل لتنظيف كاش التطبيق
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await Promise.all([
+        clearTokens(),
+        AsyncStorage.removeItem('user_profile'),
+        resetSafety(),
+      ]);
+      resetNotifications();
+      resetCurrentUserId();
+      clearPushTokenMemo();
+    } catch (_err) {
+      // الاستمرار في التوجيه حتى لو فشل التنظيف الجزئي
+    }
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Login' }],
+    });
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -94,11 +123,18 @@ export function SettingsScreen({ navigation }: Props) {
             subtitle="Manage system and users"
             onPress={() => navigation.navigate('AdminDashboard')}
           />
+          {/* 💡 مدموج لدعم مسار شاشتك الأصلية ParentDashboard واسم زميلتك الشامل Dashboard */}
           <SettingsRow
             icon={<Ionicons name="people-outline" size={22} color={colors.primary} />}
-            title="Parents Dashboard"
-            subtitle="Monitor children and activities"
-            onPress={() => navigation.navigate('ParentDashboard')}
+            title="Dashboard"
+            subtitle="Monitor users and activities"
+            onPress={() => {
+              try {
+                navigation.navigate('ParentDashboard');
+              } catch {
+                navigation.navigate('Dashboard' as any);
+              }
+            }}
           />
         </Card>
 
@@ -112,6 +148,7 @@ export function SettingsScreen({ navigation }: Props) {
             keyboardType="phone-pad"
           />
           <Button title="Save Emergency Contact" onPress={() => void setEmergencyPhone(phoneDraft)} />
+          {/* 💡 رجعنا ربط شاشتك لـ AlertHistory عشان تفضل شغالة وسليمة */}
           <SettingsRow
             icon={<Ionicons name="notifications-outline" size={22} color={colors.primary} />}
             title="Notifications"
@@ -165,14 +202,10 @@ export function SettingsScreen({ navigation }: Props) {
         </Card>
 
         <Button
-          title="Log Out"
+          title={loggingOut ? 'Logging Out...' : 'Log Out'}
           variant="ghost"
-          onPress={() =>
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Login' }],
-              })
-            }
+          onPress={() => void handleLogout()}
+          disabled={loggingOut}
           icon={<Ionicons name="log-out-outline" size={22} color={colors.emergency} />}
           style={styles.logoutBtn}
         />

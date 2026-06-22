@@ -3,18 +3,28 @@
     "name": "SmartAid",
     "slug": "smartaid",
     "version": "1.0.0",
+    "scheme": "smartaid",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
-
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
-
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 34,
+            "minSdkVersion": 24,
+            "enableDangerousReferenceCleaning": true
+          }
+        }
+      ],
       [
         "@config-plugins/react-native-webrtc",
         {
@@ -25,42 +35,72 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow SmartAid to access your location for safety features."
+          "locationWhenInUsePermission": "Allow SmartAid to access your location for safety features.",
+          "locationAlwaysPermission": "Allow SmartAid to monitor safe zones in the background."
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#ffffff",
+          "mode": "production"
+        }
+      ],
+      "expo-camera",
       "expo-av",
-      "expo-notifications",
-      "expo-font"
+      "expo-font",
+      "@react-native-firebase/app"
     ],
-
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.anonymous.smartaid",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow SmartAid to access your camera for AI-powered assistance.",
         "NSMicrophoneUsageDescription": "Allow SmartAid to access your microphone for voice and video features.",
-        "NSLocationWhenInUseUsageDescription": "Allow SmartAid to access your location for safety features."
+        "NSLocationWhenInUseUsageDescription": "Allow SmartAid to access your location for safety features.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow SmartAid to monitor safe zones at all times.",
+        "NSLocationAlwaysUsageDescription": "Allow SmartAid to monitor safe zones in the background.",
+        "UIBackgroundModes": [
+          "location",
+          "remote-notification",
+          "audio"
+        ]
       }
     },
-
     "android": {
       "package": "com.anonymous.smartaid",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.WAKE_LOCK",
+        "android.permission.CAMERA"
+      ],
       "edgeToEdgeEnabled": true,
       "usesCleartextTraffic": true
     },
-
     "web": {
       "favicon": "./assets/favicon.png"
     },
-
     "extra": {
+      "agoraAppId": "0dc49feab67c4c67b946bae72254a9af",
       "eas": {
         "projectId": "6ff7e8fe-7c9b-4cc2-a467-ccef35cbd19b"
       }
-    }
+    },
+    "owner": "smartaid123"
   }
 }

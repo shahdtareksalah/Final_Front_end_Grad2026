@@ -31,54 +31,55 @@ function getApiErrorMessage(data: unknown, fallback: string) {
       if (typeof firstError === 'string' && firstError.trim()) return firstError;
     }
   }
-
   if (typeof data === 'string' && data.trim()) return data;
   return fallback;
 }
 
-export function LinkChildScreen({ navigation }: any) {
-  const [childEmail, setChildEmail] = useState('');
+export function LinkUserScreen({ navigation }: any) {
+  const [userEmail, setUserEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const navigateToParentDashboard = () => {
+  const navigateToDashboard = () => {
+    // 💡 بنخليه يروح لـ ParentDashboard الاسم الأساسي بتاعك والـ Dashboard كـ Backup
     navigation.reset({
       index: 0,
       routes: [{ name: 'ParentDashboard' }],
     });
   };
 
-  const handleLinkChild = async () => {
-    const trimmedEmail = childEmail.trim();
+  const handleLinkUser = async () => {
+    const trimmedEmail = userEmail.trim();
     if (!trimmedEmail) {
-      Alert.alert('Missing Email', "Please enter your child's email.");
+      Alert.alert('Missing Email', "Please enter the user's email.");
       return;
     }
 
     setLoading(true);
     try {
-      const { response, data } = await apiPost('/locations/link-child/', {
+      // 💡 عدلنا الـ endpoint للصح بتاع الـ users متوافقاً مع الـ Context الجديد
+      const { response, data } = await apiPost('/users/link/', {
         email: trimmedEmail,
       });
 
       if (response.ok) {
-        Alert.alert('Success', 'Child linked successfully.');
-        navigateToParentDashboard();
+        Alert.alert('Success', 'User linked successfully.');
+        navigateToDashboard();
         return;
       }
 
-      console.log('[LinkChild] Request failed', {
+      console.log('[LinkUser] Request failed', {
         status: response.status,
-        url: '/locations/link-child/',
+        url: '/users/link/',
         requestBody: { email: trimmedEmail },
         responseData: data,
       });
       const errorMessage = getApiErrorMessage(
         data,
-        'Unable to link child. Please verify the email and try again.'
+        'Unable to link user. Please verify the email and try again.'
       );
       Alert.alert('Link Failed', errorMessage);
     } catch (error: any) {
-      console.log('[LinkChild] Network/Unexpected error', {
+      console.log('[LinkUser] Network/Unexpected error', {
         message: error?.message,
         name: error?.name,
         stack: error?.stack,
@@ -105,26 +106,26 @@ export function LinkChildScreen({ navigation }: any) {
               <View style={styles.logo}>
                 <Ionicons name="people-outline" size={32} color={colors.white} />
               </View>
-              <Text style={styles.title}>Link Your Child</Text>
+              <Text style={styles.title}>Link User</Text>
               <Text style={styles.subtitle}>
-                Add your child's registered email to connect location tracking.
+                Add a user's registered email to connect location tracking.
               </Text>
             </View>
 
             <View style={styles.card}>
               <Input
-                label="Child's Email"
-                value={childEmail}
-                onChangeText={setChildEmail}
+                label="User's Email"
+                value={userEmail}
+                onChangeText={setUserEmail}
                 placeholder="example@mail.com"
                 keyboardType="email-address"
                 icon={<Ionicons name="mail-outline" size={20} color={colors.textPrimary} />}
               />
 
-              <Button title="Link" onPress={handleLinkChild} loading={loading} style={styles.linkButton} />
+              <Button title="Link" onPress={handleLinkUser} loading={loading} style={styles.linkButton} />
               <Button
                 title="Skip for now"
-                onPress={navigateToParentDashboard}
+                onPress={navigateToDashboard}
                 variant="outline"
                 disabled={loading}
               />

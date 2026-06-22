@@ -1,16 +1,36 @@
-import React, { useEffect, useMemo, useState, useContext } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Voice, { SpeechEndEvent, SpeechErrorEvent, SpeechResultsEvent } from '@react-native-voice/voice';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
-import { AuthContext } from '../context/AuthContext';
+import { syncPushTokenToBackend } from '../services/notificationService';
+import { useNotifications } from '../context/NotificationsContext';
+import { clearTokens } from '../api/client';
 
 export function HomeScreen({ navigation }: any) {
-  const { sendEmergency } = useSafety();
-  const auth = useContext(AuthContext);
-  const username = auth?.user?.full_name || 'Guest';
+  const { sendEmergency, linkedChildren, fetchLinkedChildren } = useSafety();
+  const { unreadCount } = useNotifications();
+  const [username, setUsername] = useState('Guest');
+
+  useEffect(() => {
+    AsyncStorage.getItem('user_profile').then((raw) => {
+      if (raw) {
+        try {
+          const profile = JSON.parse(raw);
+          setUsername(profile?.full_name || profile?.user?.full_name || profile?.email || profile?.user?.email || 'Guest');
+        } catch { /* ignore */ }
+      }
+    });
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    await clearTokens();
+    await AsyncStorage.removeItem('user_profile');
+    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  }, [navigation]);
 
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessingSpeech, setIsProcessingSpeech] = useState(false);
@@ -20,6 +40,34 @@ export function HomeScreen({ navigation }: any) {
     () => 'Voice commands: "Open camera", "Read text", "Send help".',
     []
   );
+
+  // Runs once on mount. Token sync is also called after login in LoginScreen.
+  // The push-token refresh listener in CallContext handles rotation.
+  useEffect(() => {
+    void fetchLinkedChildren().catch(() => undefined);
+    void syncPushTokenToBackend();
+  }, []);
+
+  const startQuickCall = () => {
+    if (linkedChildren.length === 0) {
+      Alert.alert('No Linked User', 'Link a user account from the dashboard before calling.');
+      return;
+    }
+
+    if (linkedChildren.length > 1) {
+      Alert.alert(
+        'Choose a User',
+        'Multiple users are linked. Open the Dashboard to call a specific user.',
+      );
+      return;
+    }
+
+    navigation.navigate('AudioCall', {
+      childId: linkedChildren[0].id,
+      callerName: linkedChildren[0].displayName,
+      isIncoming: false,
+    });
+  };
 
   useEffect(() => {
     Voice.onSpeechResults = (event: SpeechResultsEvent) => {
@@ -95,13 +143,26 @@ export function HomeScreen({ navigation }: any) {
           <Text style={styles.brand}>SmartAid</Text>
           <Text style={styles.tagline}>AI-Powered Assistance</Text>
         </View>
-        <TouchableOpacity style={styles.profileButton} onPress={() => navigation.navigate('Settings')}>
-          <Ionicons name="person-circle-outline" size={38} color={colors.primary} />
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.notifButton}
+            onPress={() => navigation.navigate('Notifications')}
+          >
+            <Ionicons name="notifications-outline" size={26} color={colors.primary} />
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.profileButton} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="person-circle-outline" size={38} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
+        
         {/* Welcome Section */}
         <View style={styles.welcomeSection}>
           <Text style={styles.welcomeTitle}>Welcome back,</Text>
@@ -132,29 +193,12 @@ export function HomeScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
 
-        {/* Real-Time AI Assistant */}
-        {/* <Text style={styles.sectionHeading}>AI Assistant</Text>
-        <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('RealTimeAI')}>
-          <View style={styles.card}>
-            <View style={styles.featureRow}>
-              <View style={[styles.featureIconBg, { backgroundColor: '#F3E8FF' }]}>
-                <Ionicons name="chatbubbles-outline" size={24} color="#8B5CF6" />
-              </View>
-              <View style={styles.featureContent}>
-                <Text style={styles.cardTitle}>Real-Time AI Companion</Text>
-                <Text style={styles.cardSubtitle}>Speech command controls and streaming alerts</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
-            </View>
-          </View>
-        </TouchableOpacity> */}
-
         {/* Dashboard Section */}
         <Text style={styles.sectionHeading}>Dashboard</Text>
 
         <View style={styles.card}>
           <View style={styles.statusRow}>
-            <Text style={styles.cardTitle}>Child Status</Text>
+            <Text style={styles.cardTitle}>User Status</Text>
             <View style={styles.safeBadge}>
               <View style={styles.safeDot} />
               <Text style={styles.safeText}>Safe</Text>
@@ -170,6 +214,21 @@ export function HomeScreen({ navigation }: any) {
         {/* Quick Actions */}
         <Text style={styles.sectionHeading}>Quick Actions</Text>
 
+        <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('Contacts')}>
+          <View style={styles.card}>
+            <View style={styles.featureRow}>
+              <View style={[styles.featureIconBg, { backgroundColor: '#E8EAF6' }]}>
+                <Ionicons name="people-outline" size={24} color="#3F51B5" />
+              </View>
+              <View style={styles.featureContent}>
+                <Text style={styles.cardTitle}>Contacts</Text>
+                <Text style={styles.cardSubtitle}>View your linked contacts</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
+            </View>
+          </View>
+        </TouchableOpacity>
+
         <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('ChildLocation')}>
           <View style={styles.card}>
             <View style={styles.featureRow}>
@@ -177,8 +236,38 @@ export function HomeScreen({ navigation }: any) {
                 <Ionicons name="map-outline" size={24} color="#4CAF50" />
               </View>
               <View style={styles.featureContent}>
-                <Text style={styles.cardTitle}>Child Location</Text>
+                <Text style={styles.cardTitle}>User Location</Text>
                 <Text style={styles.cardSubtitle}>Track and monitor safety</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('VoiceTest')}>
+          <View style={styles.card}>
+            <View style={styles.featureRow}>
+              <View style={[styles.featureIconBg, { backgroundColor: '#F3E5F5' }]}>
+                <Ionicons name="mic-outline" size={24} color="#9C27B0" />
+              </View>
+              <View style={styles.featureContent}>
+                <Text style={styles.cardTitle}>Voice Test</Text>
+                <Text style={styles.cardSubtitle}>Speech-to-text & voice navigation demo</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity activeOpacity={0.8} onPress={startQuickCall}>
+          <View style={styles.card}>
+            <View style={styles.featureRow}>
+              <View style={[styles.featureIconBg, { backgroundColor: '#E3F2FD' }]}>
+                <Ionicons name="call-outline" size={24} color="#1976D2" />
+              </View>
+              <View style={styles.featureContent}>
+                <Text style={styles.cardTitle}>Call</Text>
+                <Text style={styles.cardSubtitle}>Start an audio call with a linked user</Text>
               </View>
               <Ionicons name="chevron-forward" size={24} color={'#AAAAAA'} />
             </View>
@@ -269,6 +358,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  notifButton: {
+    padding: 4,
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: colors.emergency,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: 'bold',
   },
   profileButton: {
     padding: 4,
