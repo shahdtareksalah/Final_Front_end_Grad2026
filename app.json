@@ -25,6 +25,13 @@
             "extraParams": {
               "android.useAndroidX": "true",
               "android.enableJetifier": "true"
+            },
+            "packagingOptions": {
+              "pickFirst": [
+                "META-INF/androidx.appcompat_appcompat.version",
+                "META-INF/androidx.core_core.version",
+                "META-INF/*"
+              ]
             }
           }
         }
