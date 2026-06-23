@@ -10,6 +10,10 @@
     "preview": {
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_JAVA_OPTS": "-Xmx4096m -XX:MaxMetaspaceSize=512m",
+        "NODE_OPTIONS": "--max-old-space-size=4096"
       }
     },
     "production": {}
