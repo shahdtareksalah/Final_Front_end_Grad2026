@@ -25,7 +25,7 @@ class WebSocketService {
 
   constructor() {
     // Dynamically derive the WS URL from the HTTP base URL
-    // e.g., 'http://192.168.1.74:8000' -> 'ws://192.168.1.74:8000/ws/alerts/'
+    // e.g., 'http://192.168.100.9.1.74:8000' -> 'ws://192.168.100.9.1.74:8000/ws/alerts/'
     // (appending a standard websocket channel suffix like '/ws/alerts/')
     const baseWsUrl = API_BASE_URL.replace(/^http/, 'ws');
     this.url = `${baseWsUrl}/ws/alerts/`;

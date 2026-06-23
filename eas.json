@@ -1,29 +1,18 @@
-
 {
   "cli": {
-    "version": ">= 16.0.0",
-    "appVersionSource": "remote"
+    "version": ">= 3.8.1"
   },
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_AGORA_APP_ID": "0dc49feab67c4c67b946bae72254a9af"
-      }
+      "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_AGORA_APP_ID": "0dc49feab67c4c67b946bae72254a9af"
+      "android": {
+        "buildType": "apk"
       }
     },
-    "production": {
-      "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_AGORA_APP_ID": "0dc49feab67c4c67b946bae72254a9af"
-      }
-    }
+    "production": {}
   },
   "submit": {
     "production": {}

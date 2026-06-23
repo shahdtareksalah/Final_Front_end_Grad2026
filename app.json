@@ -13,7 +13,7 @@
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
-    "plugins": [
+"plugins": [
       [
         "expo-build-properties",
         {
@@ -50,7 +50,8 @@
       "expo-camera",
       "expo-av",
       "expo-font",
-      "@react-native-firebase/app"
+      "@react-native-firebase/app",
+      "./withManifestFix.js"
     ],
     "ios": {
       "supportsTablet": true,
@@ -66,7 +67,8 @@
           "remote-notification",
           "audio"
         ]
-      }
+      },
+      "bitcode": false
     },
     "android": {
       "package": "com.anonymous.smartaid",
@@ -87,7 +89,11 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.WAKE_LOCK",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.INTERNET",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.BLUETOOTH"
       ],
       "edgeToEdgeEnabled": true,
       "usesCleartextTraffic": true
@@ -98,9 +104,8 @@
     "extra": {
       "agoraAppId": "0dc49feab67c4c67b946bae72254a9af",
       "eas": {
-        "projectId": "6ff7e8fe-7c9b-4cc2-a467-ccef35cbd19b"
+        "projectId": "2465f884-f26e-4768-b02e-eb61ba7cfe26"
       }
-    },
-    "owner": "smartaid123"
+    }
   }
 }
