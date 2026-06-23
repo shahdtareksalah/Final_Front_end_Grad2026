@@ -55,7 +55,8 @@
       "expo-av",
       "expo-font",
       "@react-native-firebase/app",
-      "./withManifestFix.js"
+      "./withManifestFix.js",
+      "./withAndroidXFix.js"
     ],
     "ios": {
       "supportsTablet": true,
