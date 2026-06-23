@@ -21,7 +21,11 @@
             "compileSdkVersion": 35,
             "targetSdkVersion": 34,
             "minSdkVersion": 24,
-            "enableDangerousReferenceCleaning": true
+            "enableDangerousReferenceCleaning": true,
+            "extraParams": {
+              "android.useAndroidX": "true",
+              "android.enableJetifier": "true"
+            }
           }
         }
       ],
