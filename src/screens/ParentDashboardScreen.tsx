@@ -5,15 +5,20 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from '../components/Button';
 import { OsmLeafletMap } from '../components/OsmLeafletMap';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
 
+// Design System Components
+import { AppHeader } from '../components/AppHeader';
+import { SectionHeader } from '../components/SectionHeader';
+import { DashboardCard } from '../components/DashboardCard';
+import { StatusBadge } from '../components/StatusBadge';
+import { AppButton } from '../components/AppButton';
+import { EmptyState } from '../components/EmptyState';
+
 const DEFAULT_CENTER = { latitude: 30.0444, longitude: 31.2357 };
 
-// Cleans raw subtitle strings like "email - child - Tracking OFF"
-// into structured pieces for nicer rendering
 function parseChildSubtitle(subtitle: string | undefined) {
   if (!subtitle) return { email: null, trackingOn: false };
   const parts = subtitle.split(' - ');
@@ -26,8 +31,8 @@ export function ParentDashboardScreen({ navigation }: any) {
   const {
     linkedChildren,
     fetchLinkedChildren,
-    safeZones,        // full list – Req 1
-    fetchSafeZones,   // called with no childId
+    safeZones,
+    fetchSafeZones,
   } = useSafety();
 
   const [focusCenter, setFocusCenter] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -67,7 +72,6 @@ export function ParentDashboardScreen({ navigation }: any) {
     [children],
   );
 
-  // Req 1: pass ALL zones – no filtering on this screen
   const mapSafeZones = useMemo(
     () =>
       safeZones.map((z) => ({
@@ -85,32 +89,32 @@ export function ParentDashboardScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={22} color={colors.white} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.welcomeSmall}>Welcome back</Text>
-          <Text style={styles.headerTitle}>Parent Dashboard</Text>
-        </View>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => navigation.navigate('AlertHistory')}>
-          <Ionicons name="notifications-outline" size={22} color={colors.white} />
-        </TouchableOpacity>
-      </View>
+      <AppHeader 
+        title="Parent Dashboard" 
+        onBack={() => navigation.goBack()}
+        rightElement={
+          <TouchableOpacity 
+            style={styles.notifBtn} 
+            onPress={() => navigation.navigate('AlertHistory')}
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons name="notifications-outline" size={24} color={colors.primary} />
+          </TouchableOpacity>
+        }
+      />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
-        {/* ── Children Map ── */}
-        <View style={styles.mapCard}>
+        {/* Real-time Tracking Map */}
+        <SectionHeader title="Real-Time Tracking Map" />
+        <DashboardCard style={styles.mapCard}>
           <View style={styles.mapTitleRow}>
-            <Ionicons name="map" size={16} color={colors.primary} />
-            <Text style={styles.mapTitle}>Children Map</Text>
+            <View style={styles.mapTitleLeft}>
+              <Ionicons name="map-outline" size={20} color={colors.primary} />
+              <Text style={styles.mapTitle}>Location Feeds</Text>
+            </View>
             {childMarkers.length > 0 && (
-              <View style={styles.onlinePill}>
-                <View style={styles.onlineDot} />
-                <Text style={styles.onlinePillText}>{childMarkers.length} online</Text>
-              </View>
+              <StatusBadge type="success" label={`${childMarkers.length} Active`} />
             )}
           </View>
           <View style={styles.mapWrapper}>
@@ -123,67 +127,71 @@ export function ParentDashboardScreen({ navigation }: any) {
                 focusCenter={focusCenter}
               />
             ) : (
-              <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5E7EB' }]}>
+              <View style={[StyleSheet.absoluteFill, styles.mapLoading]}>
                 <ActivityIndicator size="large" color={colors.primary} />
               </View>
             )}
           </View>
-        </View>
+        </DashboardCard>
 
-        {/* ── Children list ── */}
-        <Text style={styles.listHeading}>Linked Children</Text>
+        {/* Linked Children List */}
+        <SectionHeader 
+          title="Linked Dependents" 
+          actionLabel="Link New" 
+          onActionPress={() => navigation.navigate('LinkChild')} 
+        />
 
         {children.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Ionicons name="people-outline" size={40} color={colors.textLight} />
-            <Text style={styles.emptyTitle}>No linked children yet</Text>
-            <Text style={styles.emptyHint}>Link a child account to start monitoring</Text>
-            <Button title="Link Child" onPress={() => navigation.navigate('LinkChild')} style={styles.emptyBtn} />
-          </View>
+          <EmptyState 
+            icon="people-outline"
+            title="No linked children yet"
+            subtitle="Link a child or relative account to monitor their locations and manage safe zone fences."
+            actionLabel="Link Dependent"
+            onActionPress={() => navigation.navigate('LinkChild')}
+          />
         ) : (
           children.map((child) => {
             const { email, trackingOn } = parseChildSubtitle(child.subtitle);
             return (
-              <View key={child.id} style={styles.childCard}>
-                {/* Avatar */}
-                <View style={styles.avatarWrap}>
-                  <Ionicons name="person" size={22} color={colors.primary} />
-                </View>
-
-                {/* Info */}
-                <View style={styles.childInfo}>
-                  <Text style={styles.childName}>{child.displayName}</Text>
-                  {email && <Text style={styles.childEmail} numberOfLines={1}>{email}</Text>}
-                  <View style={[styles.trackingTag, trackingOn ? styles.trackingOn : styles.trackingOff]}>
-                    <View style={[styles.trackingDot, { backgroundColor: trackingOn ? '#4ADE80' : '#F87171' }]} />
-                    <Text style={[styles.trackingText, { color: trackingOn ? '#4ADE80' : '#F87171' }]}>
-                      Tracking {trackingOn ? 'ON' : 'OFF'}
+              <DashboardCard key={child.id} style={styles.childCard}>
+                <View style={styles.childRow}>
+                  <View style={styles.avatarWrap}>
+                    <Text style={styles.avatarText}>
+                      {(child.displayName || '?').charAt(0).toUpperCase()}
                     </Text>
                   </View>
-                </View>
 
-                {/* Action */}
-                <TouchableOpacity
-                  style={styles.viewBtn}
-                  onPress={() =>
-                    navigation.navigate('ParentDashboardLocation', {
-                      dependentId: child.id,
-                      dependentName: child.displayName,
-                    })
-                  }
-                >
-                  <Ionicons name="location-sharp" size={16} color={colors.white} />
-                  <Text style={styles.viewBtnText}>View</Text>
-                </TouchableOpacity>
-              </View>
+                  <View style={styles.childInfo}>
+                    <Text style={styles.childName}>{child.displayName}</Text>
+                    {email && <Text style={styles.childEmail} numberOfLines={1}>{email}</Text>}
+                    <StatusBadge 
+                      type={trackingOn ? 'success' : 'danger'} 
+                      label={trackingOn ? 'Tracking ON' : 'Tracking OFF'} 
+                      style={styles.statusBadge}
+                    />
+                  </View>
+
+                  <AppButton
+                    title="View"
+                    onPress={() =>
+                      navigation.navigate('ParentDashboardLocation', {
+                        dependentId: child.id,
+                        dependentName: child.displayName,
+                      })
+                    }
+                    icon="location-sharp"
+                    style={styles.viewBtn}
+                  />
+                </View>
+              </DashboardCard>
             );
           })
         )}
 
-        {/* ── Last Activity Log ── */}
+        {/* Last Activity Log Section */}
         {children.filter((c) => c.coordinate).length > 0 && (
           <View style={styles.logSection}>
-            <Text style={styles.listHeading}>Last Activity Log</Text>
+            <SectionHeader title="Last Location Updates" />
             {children
               .filter((c) => c.coordinate)
               .map((child) => (
@@ -193,13 +201,12 @@ export function ParentDashboardScreen({ navigation }: any) {
                   activeOpacity={0.7}
                   onPress={() => {
                     if (child.coordinate) {
-                      // Force a new object reference so useEffect in OsmLeafletMap always fires
                       setFocusCenter({ ...child.coordinate });
                     }
                   }}
                 >
                   <View style={styles.logIconWrap}>
-                    <Ionicons name="navigate" size={14} color={colors.primary} />
+                    <Ionicons name="navigate-outline" size={16} color={colors.primary} />
                   </View>
                   <View style={styles.logInfo}>
                     <Text style={styles.logName}>{child.displayName}</Text>
@@ -213,19 +220,22 @@ export function ParentDashboardScreen({ navigation }: any) {
           </View>
         )}
 
-        {/* ── Quick Actions ── */}
-        <View style={styles.quickSection}>
-          <Text style={styles.quickTitle}>Quick Actions</Text>
-          <View style={styles.quickRow}>
-            <TouchableOpacity style={[styles.quickTile, styles.quickTilePrimary]} onPress={() => navigation.navigate('LinkChild')}>
-              <Ionicons name="person-add" size={22} color={colors.white} />
-              <Text style={styles.quickTileText}>Link New Child</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.quickTile, styles.quickTilePrimary]} onPress={() => { }}>
-              <Ionicons name="call" size={22} color={colors.white} />
-              <Text style={styles.quickTileText}>Call Child</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Dashboard Quick Actions */}
+        <SectionHeader title="Quick Management" />
+        <View style={styles.quickRow}>
+          <AppButton 
+            title="Link Dependent" 
+            icon="person-add-outline" 
+            onPress={() => navigation.navigate('LinkChild')} 
+            style={styles.quickBtn}
+          />
+          <AppButton 
+            title="Alert History" 
+            variant="outline" 
+            icon="notifications-outline" 
+            onPress={() => navigation.navigate('AlertHistory')} 
+            style={styles.quickBtn}
+          />
         </View>
 
       </ScrollView>
@@ -233,152 +243,138 @@ export function ParentDashboardScreen({ navigation }: any) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-const CARD_BG = '#1E2A3A';
-const BORDER = '#2E3E52';
-
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-
-  /* Header */
-  header: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
-    backgroundColor: colors.backgroundDark,
-  },
-  headerBtn: {
-    width: 40, height: 40, borderRadius: 10,
-    backgroundColor: CARD_BG,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  welcomeSmall: { fontSize: 11, color: colors.textLight },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.white },
-
-  /* Scroll */
+  safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
+  scrollContent: { paddingBottom: 40 },
+  notifBtn: {
+    padding: 6,
+  },
 
-  /* Map card */
+  // Map Card
   mapCard: {
-    backgroundColor: CARD_BG,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1, borderColor: BORDER,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
+    marginTop: 4,
   },
   mapTitleRow: {
-    flexDirection: 'row', alignItems: 'center',
-    gap: 8, marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  mapTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.white },
-  onlinePill: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(74,222,128,0.12)',
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20,
+  mapTitleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ADE80' },
-  onlinePillText: { fontSize: 11, fontWeight: '600', color: '#4ADE80' },
-  mapWrapper: { height: 260, borderRadius: 12, overflow: 'hidden' },
+  mapTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  mapWrapper: {
+    height: 240,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  mapLoading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0F4F8',
+  },
 
-  /* Section heading */
-  listHeading: {
-    fontSize: 13, fontWeight: '700',
-    color: colors.textLight,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    paddingHorizontal: 2,
-  },
-
-  /* Child card */
+  // Dependent item card
   childCard: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: CARD_BG,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1, borderColor: BORDER,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25, shadowRadius: 4, elevation: 3,
+    marginVertical: 4,
+  },
+  childRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   avatarWrap: {
-    width: 46, height: 46, borderRadius: 23,
-    backgroundColor: 'rgba(59,130,246,0.15)',
-    alignItems: 'center', justifyContent: 'center',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
-  childInfo: { flex: 1, gap: 3 },
-  childName: { fontSize: 15, fontWeight: '700', color: colors.white },
-  childEmail: { fontSize: 11, color: colors.textLight },
-  trackingTag: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 20, marginTop: 2,
+  avatarText: {
+    color: colors.primary,
+    fontSize: 18,
+    fontWeight: '700',
   },
-  trackingOn: { backgroundColor: 'rgba(74,222,128,0.1)' },
-  trackingOff: { backgroundColor: 'rgba(248,113,113,0.1)' },
-  trackingDot: { width: 5, height: 5, borderRadius: 3 },
-  trackingText: { fontSize: 11, fontWeight: '600' },
+  childInfo: {
+    flex: 1,
+  },
+  childName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  childEmail: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  statusBadge: {
+    marginTop: 6,
+    paddingVertical: 2,
+  },
   viewBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 12, paddingVertical: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 10,
   },
-  viewBtnText: { fontSize: 12, fontWeight: '700', color: colors.white },
 
-  /* Empty state */
-  emptyCard: {
-    backgroundColor: CARD_BG,
-    borderRadius: 16, borderWidth: 1, borderColor: BORDER,
-    alignItems: 'center', gap: 8,
-    paddingVertical: 32, paddingHorizontal: 24,
+  // Activity logs
+  logSection: {
+    marginTop: 10,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.white },
-  emptyHint: { fontSize: 12, color: colors.textLight, textAlign: 'center' },
-  emptyBtn: { marginTop: 8, minWidth: 160 },
-
-  /* Quick Actions */
-  quickSection: { gap: 12 },
-  quickTitle: {
-    fontSize: 13, fontWeight: '700',
-    color: colors.textLight,
-    textTransform: 'uppercase', letterSpacing: 0.8,
-    paddingHorizontal: 2,
-  },
-  quickRow: { flexDirection: 'row', gap: 12 },
-  quickTile: {
-    flex: 1,
-    alignItems: 'center', justifyContent: 'center',
-    gap: 8, paddingVertical: 18,
-    borderRadius: 14, borderWidth: 1,
-  },
-  quickTilePrimary: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  quickTileText: { fontSize: 12, fontWeight: '700', color: colors.white },
-
-  /* Last Activity Log */
-  logSection: { gap: 8 },
   logEntry: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: CARD_BG,
-    borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: BORDER,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginHorizontal: 20,
+    marginVertical: 4,
     gap: 10,
   },
   logIconWrap: {
-    width: 32, height: 32, borderRadius: 8,
-    backgroundColor: 'rgba(59,130,246,0.15)',
-    alignItems: 'center', justifyContent: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  logInfo: { flex: 1, gap: 2 },
-  logName: { fontSize: 13, fontWeight: '600', color: colors.white },
-  logCoords: { fontSize: 11, color: colors.textLight, fontVariant: ['tabular-nums'] as any },
+  logInfo: {
+    flex: 1,
+  },
+  logName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  logCoords: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+
+  // Quick Action row
+  quickRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    gap: 12,
+    marginTop: 8,
+  },
+  quickBtn: {
+    flex: 1,
+  },
 });

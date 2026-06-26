@@ -1,38 +1,37 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card } from '../components/Card';
-import { Button } from '../components/Button';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
+
+// Design System Components
+import { AppHeader } from '../components/AppHeader';
+import { DashboardCard } from '../components/DashboardCard';
+import { StatusBadge } from '../components/StatusBadge';
+import { AppButton } from '../components/AppButton';
 
 export function ChildLocationScreen({ navigation }: any) {
   const { sendEmergency, safeZone, updateChildLocation } = useSafety();
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Child Location</Text>
-        <TouchableOpacity style={styles.headerButton}>
-          <Ionicons name="shield-outline" size={24} color={colors.white} />
-        </TouchableOpacity>
-      </View>
+      <AppHeader
+        title="Child Location"
+        onBack={() => navigation.goBack()}
+        rightElement={
+          <Ionicons name="shield-checkmark" size={24} color={colors.primary} />
+        }
+      />
 
       <View style={styles.statusBar}>
-        <View style={styles.safeRow}>
-          <View style={styles.safeDot} />
-          <Text style={styles.safeText}>Safe</Text>
+        <View style={styles.statusBarLeft}>
+          <Text style={styles.statusLabel}>Current Status</Text>
+          <StatusBadge type="success" label="Inside Safe Zone" style={styles.badge} />
         </View>
         <View style={styles.updatedRow}>
-          <Ionicons name="location-outline" size={16} color={colors.white} />
-          <Text style={styles.updatedText}>Updated 2 min ago</Text>
+          <Ionicons name="time-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.updatedText}>Updated 2 mins ago</Text>
         </View>
       </View>
 
@@ -41,57 +40,63 @@ export function ChildLocationScreen({ navigation }: any) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.mapPlaceholder}>
-          <View style={styles.dottedCircle} />
-          <View style={styles.childCard}>
-            <Text style={styles.childCardLabel}>SAFE ZONE</Text>
-            <Text style={styles.childCardName}>Ahmed Ali</Text>
-            <Text style={styles.childCardAge}>Age: 8 years</Text>
+        <View style={styles.mapContainer}>
+          <View style={styles.safeZoneBorder} />
+
+          <View style={styles.dependentIndicator}>
+            <Text style={styles.indicatorLabel}>ACTIVE TRACKING</Text>
+            <Text style={styles.indicatorName}>Ahmed Ali</Text>
+            <Text style={styles.indicatorDetails}>Age: 8 years</Text>
           </View>
+
           <View style={[styles.poiCard, styles.poiLeft]}>
-            <Ionicons name="home-outline" size={20} color={colors.textPrimary} />
+            <Ionicons name="home" size={18} color={colors.primary} />
             <Text style={styles.poiText}>Home</Text>
           </View>
           <View style={[styles.poiCard, styles.poiRight]}>
-            <Ionicons name="school-outline" size={20} color={colors.textPrimary} />
+            <Ionicons name="school" size={18} color={colors.primary} />
             <Text style={styles.poiText}>School</Text>
           </View>
+
           <View style={styles.mapPin}>
-            <Ionicons name="location" size={32} color={colors.primary} />
+            <Ionicons name="location" size={36} color={colors.primary} />
+            <View style={styles.pulseDot} />
           </View>
         </View>
 
-        <Card style={styles.locationDetailCard}>
+        <DashboardCard title="Safe Zone Constraints">
           <View style={styles.locationDetailRow}>
-            <Ionicons name="location" size={24} color={colors.primary} />
+            <View style={styles.locationIconBg}>
+              <Ionicons name="locate-outline" size={22} color={colors.primary} />
+            </View>
             <View style={styles.locationDetailText}>
-              <Text style={styles.locationName}>Al-Mansour School</Text>
+              <Text style={styles.locationName}>Al-Mansour School Zone</Text>
               <Text style={styles.locationSub}>
-                Inside safe zone ({safeZone?.radiusMeters ?? 450}m radius)
+                Configured Radius: {safeZone?.radiusMeters ?? 450} meters
               </Text>
             </View>
-            <Ionicons name="shield-outline" size={24} color={colors.textLight} />
           </View>
-        </Card>
+        </DashboardCard>
 
-        <View style={styles.actions}>
-          <Button
-            title="Update My Location"
+        <View style={styles.actionsContainer}>
+          <AppButton
+            title="Update Location Now"
             onPress={() => void updateChildLocation()}
-            icon={<Ionicons name="navigate-outline" size={22} color={colors.white} />}
+            icon="navigate-outline"
             style={styles.actionBtn}
           />
-          <Button
-            title="Call Child"
-            onPress={() => {}}
-            icon={<Ionicons name="call-outline" size={22} color={colors.white} />}
+          <AppButton
+            title="Initiate Audio Call"
+            variant="outline"
+            onPress={() => { }}
+            icon="call-outline"
             style={styles.actionBtn}
           />
-          <Button
-            title="Send Alert"
+          <AppButton
+            title="Broadcast Emergency Panic"
             variant="danger"
             onPress={() => void sendEmergency('manual')}
-            icon={<Ionicons name="notifications-outline" size={22} color={colors.white} />}
+            icon="alert-circle-outline"
             style={styles.actionBtn}
           />
         </View>
@@ -101,93 +106,95 @@ export function ChildLocationScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.primaryDark },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colors.primaryDark,
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.cardDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.white,
-  },
+  safe: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 32 },
   statusBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: colors.cardDark,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    paddingVertical: 14,
+    backgroundColor: '#E1F0FA',
+    borderBottomWidth: 1,
+    borderColor: colors.border,
   },
-  safeRow: {
+  statusBarLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  safeDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.safeZone,
+  statusLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
-  safeText: { fontSize: 14, color: colors.white, fontWeight: '600' },
+  badge: {
+    paddingVertical: 3,
+  },
   updatedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  updatedText: { fontSize: 12, color: colors.textLight },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 24 },
-  mapPlaceholder: {
-    height: 280,
-    backgroundColor: colors.cardLight,
+  updatedText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  mapContainer: {
+    height: 300,
+    backgroundColor: colors.white,
     marginHorizontal: 20,
-    marginTop: 16,
-    borderRadius: 16,
+    marginTop: 20,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  dottedCircle: {
+  safeZoneBorder: {
     position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: colors.textPrimary,
+    borderColor: colors.border,
   },
-  childCard: {
+  dependentIndicator: {
     position: 'absolute',
-    backgroundColor: colors.primaryDark,
+    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    alignSelf: 'center',
+    top: 20,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  childCardLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textLight,
+  indicatorLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: colors.border,
     letterSpacing: 0.5,
   },
-  childCardName: { fontSize: 14, fontWeight: '700', color: colors.white },
-  childCardAge: { fontSize: 12, color: colors.textLight },
+  indicatorName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.white,
+    marginTop: 2,
+  },
+  indicatorDetails: {
+    fontSize: 11,
+    color: colors.border,
+    marginTop: 1,
+  },
   poiCard: {
     position: 'absolute',
     flexDirection: 'row',
@@ -197,40 +204,57 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
     shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.02,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  poiLeft: { left: 24, top: 80 },
-  poiRight: { right: 24, top: 80 },
-  poiText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  poiLeft: { left: 20, top: 120 },
+  poiRight: { right: 20, top: 120 },
+  poiText: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   mapPin: {
-    position: 'absolute',
-    bottom: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  locationDetailCard: {
-    marginTop: 16,
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+    marginTop: -4,
   },
   locationDetailRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  locationDetailText: { flex: 1 },
+  locationIconBg: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locationDetailText: {
+    flex: 1,
+  },
   locationName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary,
   },
   locationSub: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.textSecondary,
     marginTop: 2,
   },
-  actions: {
+  actionsContainer: {
     paddingHorizontal: 20,
-    marginTop: 20,
+    marginTop: 12,
     gap: 12,
   },
   actionBtn: {

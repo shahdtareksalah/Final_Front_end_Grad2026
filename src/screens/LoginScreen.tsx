@@ -128,12 +128,23 @@ export function LoginScreen({ navigation }: any) {
           await syncPushTokenToBackend();
         }
 
+        let userRole = '';
+        const userData = data as { user?: { role?: string; [key: string]: any } };
+        if (userData?.user?.role) {
+          userRole = userData.user.role;
+        }
+
         const { response: meRes, data: meData } = await apiGet('/users/me/');
         if (meRes.ok && meData) {
           auth.setUser(meData as any);
+          userRole = (meData as any).role || userRole;
         }
 
-        navigation.replace('Home');
+        if (userRole === 'visually_impaired') {
+          navigation.replace('CameraAssistance');
+        } else {
+          navigation.replace('Home');
+        }
         return;
       }
 
@@ -146,8 +157,8 @@ export function LoginScreen({ navigation }: any) {
       }
 
       const apiMessage = (data && typeof data === 'object' && ('message' in data || 'detail' in data))
-          ? String((data as any).message || (data as any).detail)
-          : 'Login failed';
+        ? String((data as any).message || (data as any).detail)
+        : 'Login failed';
       Alert.alert('Sign In Failed', apiMessage);
     } catch (error: any) {
       Alert.alert('Connection Error', error?.message || 'Network request failed');
@@ -223,7 +234,7 @@ export function LoginScreen({ navigation }: any) {
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            
+
             <View style={styles.header}>
               <Text style={styles.logoText}>trusty.</Text>
               <AuthIllustration size={120} />

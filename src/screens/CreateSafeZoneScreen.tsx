@@ -3,12 +3,14 @@ import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'reac
 import Slider from '@react-native-community/slider';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button } from '../components/Button';
 import { OsmLeafletMap } from '../components/OsmLeafletMap';
 import { colors } from '../theme/colors';
-import { apiPost } from '../api/client';
 import { useSafety } from '../context/SafetyContext';
+import { apiPost } from '../api/client';
 import { normalizeCoordinate } from '../utils/locationNormalizers';
+
+// Design System Components
+import { AppButton } from '../components/AppButton';
 
 const DEFAULT_CENTER = { latitude: 30.0444, longitude: 31.2357 };
 const MIN_RADIUS = 100;
@@ -77,7 +79,7 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
           throw new Error('Missing safe zone id for update');
         }
         await updateSafeZone(zoneId, payload);
-        await fetchSafeZones(dependentId); // sync context before going back
+        await fetchSafeZones(dependentId);
         Alert.alert('Success', 'Safe zone updated successfully.');
         navigation.goBack();
         return;
@@ -85,7 +87,7 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
 
       const { response, data } = await apiPost('/locations/safezone/', payload);
       if (response.ok) {
-        await fetchSafeZones(dependentId); // sync context before going back
+        await fetchSafeZones(dependentId);
         Alert.alert('Success', 'Safe zone created successfully.');
         navigation.goBack();
         return;
@@ -116,13 +118,17 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
           onPress={(point) => setSelectedPoint(point)}
         />
 
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={24} color={colors.white} />
+        <TouchableOpacity 
+          style={styles.backButton} 
+          onPress={() => navigation.goBack()}
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={24} color={colors.primary} />
         </TouchableOpacity>
 
         <View style={styles.floatingCard}>
           <Text style={styles.title}>{editMode ? 'Update Safe Zone' : 'Create Safe Zone'}</Text>
-          <Text style={styles.subtitle}>Child: {dependentName}</Text>
+          <Text style={styles.subtitle}>Dependent: {dependentName}</Text>
 
           <TextInput
             style={styles.input}
@@ -130,10 +136,11 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
             onChangeText={setZoneName}
             placeholder="Zone name (e.g. Home)"
             placeholderTextColor={colors.textLight}
+            autoCorrect={false}
           />
 
           <View style={styles.sliderHeader}>
-            <Text style={styles.sliderLabel}>Radius</Text>
+            <Text style={styles.sliderLabel}>Fence Radius</Text>
             <Text style={styles.sliderValue}>{Math.round(radius)}m</Text>
           </View>
           <Slider
@@ -146,12 +153,14 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
             maximumTrackTintColor={colors.border}
             thumbTintColor={colors.primary}
           />
-          <Text style={styles.hint}>Tap on the map to place the zone center.</Text>
+          <Text style={styles.hint}>Tap on the map above to select the zone center.</Text>
 
-          <Button
-            title={editMode ? 'Update Safe Zone' : 'Save Safe Zone'}
+          <AppButton
+            title={editMode ? 'Update Zone' : 'Create Safe Zone'}
             onPress={handleSaveSafeZone}
             loading={saving}
+            icon="save-outline"
+            style={styles.saveBtn}
           />
         </View>
       </View>
@@ -160,33 +169,41 @@ export function CreateSafeZoneScreen({ navigation, route }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.backgroundDark },
+  container: { flex: 1, backgroundColor: colors.background },
   mapContainer: { flex: 1 },
-  map: { flex: 1 },
   backButton: {
     position: 'absolute',
-    top: 12,
+    top: 16,
     left: 16,
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 3,
   },
   floatingCard: {
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 16,
+    bottom: 24,
     backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.05,
     shadowRadius: 10,
-    elevation: 6,
+    elevation: 4,
   },
   title: {
     fontSize: 18,
@@ -197,21 +214,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
     marginTop: 4,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   input: {
     backgroundColor: colors.inputBg,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
     color: colors.textPrimary,
+    marginBottom: 12,
   },
   sliderHeader: {
-    marginTop: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 4,
   },
   sliderLabel: {
     color: colors.textPrimary,
@@ -224,8 +244,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   hint: {
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textSecondary,
-    marginBottom: 10,
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  saveBtn: {
+    width: '100%',
   },
 });

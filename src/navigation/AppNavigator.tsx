@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { getStoredTokens, refreshAccessToken } from '../api/client';
-import { OnboardingScreen } from '../screens/OnboardingScreen'; 
+import { getStoredTokens, refreshAccessToken, apiGet } from '../api/client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AuthContext } from '../context/AuthContext';
+import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { CreateAccountScreen } from '../screens/CreateAccountScreen';
 import { SignupScreen } from '../screens/SignupScreen';
@@ -22,7 +24,7 @@ import { VoiceTestScreen } from '../screens/VoiceTestScreen';
 import { LinkUserScreen } from '../screens/LinkUserScreen';
 import { CreateSafeZoneScreen } from '../screens/CreateSafeZoneScreen';
 import { AlertHistoryScreen } from '../screens/AlertHistoryScreen';
-import { RealTimeAIScreen } from '../screens/RealTimeAIScreen'; 
+import { RealTimeAIScreen } from '../screens/RealTimeAIScreen';
 import { AudioCallScreen } from '../screens/AudioCallScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { VerifyEmailScreen } from '../screens/VerifyEmailScreen';
@@ -33,7 +35,7 @@ import { GlobalVoiceOverlay } from '../components/GlobalVoiceOverlay';
 import type { AudioCallRouteParams } from '../types/call';
 
 export type RootStackParamList = {
-  Onboarding: undefined; 
+  Onboarding: undefined;
   Login: undefined;
   Signup: undefined;
   CreateAccount: { voiceStart?: boolean } | undefined;
@@ -47,13 +49,13 @@ export type RootStackParamList = {
   OCR: { autoRead?: boolean } | undefined;
   ParentDashboard: undefined;
   LinkChild: undefined;
-  Dashboard: undefined; 
-  LinkUser: undefined; 
+  Dashboard: undefined;
+  LinkUser: undefined;
   ParentDashboardLocation: { dependentId: string; dependentName: string };
   AdminDashboard: undefined;
   Settings: undefined;
   AlertHistory: undefined;
-  RealTimeAI: undefined; 
+  RealTimeAI: undefined;
   Notifications: undefined;
   CreateSafeZone: {
     dependentId: string;
@@ -72,18 +74,57 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
+  const auth = useContext(AuthContext);
   const [isReady, setIsReady] = useState(false);
-  const [initialRoute, setInitialRoute] = useState<'Onboarding' | 'Home' | 'Login'>('Onboarding');
+  const [initialRoute, setInitialRoute] = useState<'Onboarding' | 'Home' | 'Login' | 'CameraAssistance'>('Onboarding');
 
   useEffect(() => {
     async function checkSession() {
       try {
         const tokens = await getStoredTokens();
+        let userRole = '';
+
+        // Try loading stored user profile to set user context and get the role
+        try {
+          const profileStr = await AsyncStorage.getItem('user_profile');
+          if (profileStr) {
+            const profile = JSON.parse(profileStr);
+            if (profile) {
+              auth.setUser(profile);
+              userRole = profile.role;
+            }
+          }
+        } catch (profileErr) {
+          console.warn('Failed to parse user profile on startup', profileErr);
+        }
+
         if (tokens.access) {
-          setInitialRoute('Home');
+          if (userRole === 'visually_impaired') {
+            setInitialRoute('CameraAssistance');
+          } else {
+            setInitialRoute('Home');
+          }
         } else if (tokens.refresh) {
           const newAccess = await refreshAccessToken();
-          setInitialRoute(newAccess ? 'Home' : 'Login');
+          if (newAccess) {
+            try {
+              const { response: meRes, data: meData } = await apiGet('/users/me/');
+              if (meRes.ok && meData) {
+                auth.setUser(meData as any);
+                userRole = (meData as any).role || userRole;
+              }
+            } catch (meErr) {
+              console.warn('Failed to fetch user profile on token refresh', meErr);
+            }
+
+            if (userRole === 'visually_impaired') {
+              setInitialRoute('CameraAssistance');
+            } else {
+              setInitialRoute('Home');
+            }
+          } else {
+            setInitialRoute('Login');
+          }
         } else {
           setInitialRoute('Onboarding');
         }

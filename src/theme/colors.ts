@@ -1,34 +1,42 @@
 export const colors = {
-  // Primary
-  primary: '#111844',
-  primaryDark: '#080C22',
-  // Backgrounds
-  background: '#FFFFFF',
-  backgroundDark: '#111844',
-  cardDark: '#232B5B',
-  cardLight: '#EAE0CF',
+  // Primary Brand & Emphasis
+  primary: '#1A3D63', // Brand Navy
+  primaryDark: '#0A1931', // High Emphasis Navy
+  
+  // Backgrounds (dominant background foundation)
+  background: '#F6FAFD',
+  backgroundDark: '#F6FAFD',
+  
+  // Cards (Soft Blue as dominant surface)
+  cardLight: '#B3CFE5', // Dominant card surface
+  cardDark: '#1A3D63', // Premium card surface
+  
   // Text
-  textPrimary: '#111844',
-  textSecondary: '#4B5694',
-  textLight: '#7288AE',
+  textPrimary: '#0A1931', // High Emphasis
+  textSecondary: '#1A3D63', // Brand Navy
+  textLight: '#4A7FA7', // Accent Blue
   textOnPrimary: '#FFFFFF',
   textOnDark: '#FFFFFF',
+  
   // UI
   white: '#FFFFFF',
-  border: '#7288AE',
-  inputBg: '#EAE0CF',
+  border: '#1A3D63', // Brand Navy borders
+  inputBg: '#FFFFFF',
+  
   // Status
   success: '#22C55E',
   warning: '#F59E0B',
   error: '#EF4444',
-  info: '#3B82F6',
-  critical: '#DC2626',
+  info: '#4A7FA7', // Accent Blue
+  critical: '#0A1931',
+  
   // Emergency
   emergency: '#EF4444',
   safeZone: '#22C55E',
+  
   // Log badges
-  logCritical: '#DC2626',
-  logInfo: '#3B82F6',
+  logCritical: '#EF4444',
+  logInfo: '#4A7FA7',
   logSuccess: '#22C55E',
   logWarning: '#F59E0B',
 };

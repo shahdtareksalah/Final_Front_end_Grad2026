@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { useFocusEffect } from '@react-navigation/native';
@@ -32,6 +33,7 @@ import {
   API_PATHS,
   createImageFormData,
   extractApiErrorMessage,
+  clearTokens,
 } from '../api/client';
 import { START_RECORD_B64, STOP_RECORD_B64 } from '../utils/sounds';
 
@@ -85,6 +87,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   const productsRef = useRef<(() => void) | null>(null);
   const moneyRef = useRef<(() => void) | null>(null);
   const lightRef = useRef<(() => void) | null>(null);
+  const scanRef = useRef<(() => void) | null>(null);
+  const logoutRef = useRef<(() => void) | null>(null);
   const isVoiceListeningRef = useRef(false);
 
   const liveCameraRef = useRef<CameraView>(null);
@@ -575,6 +579,29 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setTimeout(() => restartVoiceRef.current?.(), 300);
   }, [lightStop]);
 
+  const handleScan = useCallback(() => {
+    stopAssistance();
+    navigation.navigate('OCR');
+  }, [navigation, stopAssistance]);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      stopAssistance();
+      await clearTokens();
+      await AsyncStorage.removeItem('user_profile');
+      auth?.setUser(null);
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Login' }],
+      });
+    } catch (err) {
+      console.warn('Logout failed', err);
+    }
+  }, [navigation, stopAssistance, auth]);
+
+  scanRef.current = handleScan;
+  logoutRef.current = handleLogout;
+
   const goBack = useCallback(() => {
     stopAssistance();
     if (isVisuallyImpaired) {
@@ -835,6 +862,10 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
         if (text.includes('start') && startAssistanceRef.current) {
           startAssistanceRef.current();
+        } else if (text.includes('scan') && scanRef.current) {
+          scanRef.current();
+        } else if ((text.includes('log out') || text.includes('logout')) && logoutRef.current) {
+          logoutRef.current();
         } else if (text.includes('ask') && askRef.current) {
           askRef.current();
         } else if (text.includes('who') && commRef.current) {
@@ -1304,6 +1335,30 @@ export function VideoAssistanceScreen({ navigation }: Props) {
               <Text style={styles.lightButtonText}>LIGHT</Text>
             </TouchableOpacity>
           </View>
+          {isVisuallyImpaired && (
+            <View style={styles.buttonRow}>
+              <TouchableOpacity
+                style={styles.scanButton}
+                onPress={handleScan}
+                activeOpacity={0.8}
+                accessibilityLabel="Scan Text"
+                accessibilityRole="button"
+              >
+                <Ionicons name="scan-outline" size={22} color={colors.white} />
+                <Text style={styles.scanButtonText}>SCAN</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.logOutButton}
+                onPress={handleLogout}
+                activeOpacity={0.8}
+                accessibilityLabel="Log Out"
+                accessibilityRole="button"
+              >
+                <Ionicons name="log-out-outline" size={22} color={colors.white} />
+                <Text style={styles.logOutButtonText}>LOG OUT</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       )}
     </SafeAreaView>
@@ -1311,103 +1366,108 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.primaryDark },
+  safe: { flex: 1, backgroundColor: colors.background },
   headerAbsolute: { position: 'absolute', top: 50, right: 20, zIndex: 10 },
   closeButton: {
     width: 44, height: 44, borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(10, 25, 49, 0.65)',
     alignItems: 'center', justifyContent: 'center',
   },
   cameraPlaceholder: { flex: 1, backgroundColor: '#000' },
   aiOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', padding: 16, zIndex: 5 },
-  aiBox: { position: 'absolute', width: 120, height: 60, borderWidth: 2, borderColor: '#00E5FF', borderRadius: 8 },
+  aiBox: { position: 'absolute', width: 120, height: 60, borderWidth: 2, borderColor: colors.primary, borderRadius: 8 },
   aiLabel: {
     position: 'absolute', top: 105, left: 20, alignSelf: 'flex-start',
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
-    backgroundColor: 'rgba(16,20,42,0.75)', color: colors.white, fontWeight: '600',
+    backgroundColor: 'rgba(10, 25, 49, 0.8)', color: colors.white, fontWeight: '600',
   },
   bottomOverlay: {
-    position: 'absolute', bottom: 50, left: 0, right: 0, alignItems: 'center', zIndex: 10,
+    position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center', zIndex: 10,
+    backgroundColor: 'rgba(246, 250, 253, 0.85)',
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderColor: colors.border,
   },
   listeningIndicator: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 16, paddingVertical: 8,
-    borderRadius: 20, marginBottom: 24,
+    backgroundColor: 'rgba(10, 25, 49, 0.8)', paddingHorizontal: 16, paddingVertical: 8,
+    borderRadius: 20, marginBottom: 16,
   },
   listeningText: { color: '#FFF', marginLeft: 8, fontSize: 14, fontWeight: '500' },
   buttonRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 20,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    marginBottom: 12,
   },
   startButton: {
-    width: 95, height: 95, borderRadius: 47.5, backgroundColor: '#007AFF',
+    width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8, borderWidth: 4, borderColor: 'rgba(255,255,255,0.3)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15,
+    shadowRadius: 6, elevation: 6, borderWidth: 4, borderColor: 'rgba(255,255,255,0.4)',
   },
-  startButtonText: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
+  startButtonText: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
   askButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(0, 122, 255, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(10, 25, 49, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  askButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  askButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   commButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(52, 199, 89, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(26, 61, 99, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  commButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  commButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   nearestButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(255, 149, 0, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(74, 127, 167, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  nearestButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  nearestButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   cardsButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(90, 200, 250, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(10, 25, 49, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  cardsButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  cardsButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   productsButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(255, 45, 85, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(26, 61, 99, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  productsButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  productsButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   moneyButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(50, 215, 75, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(74, 127, 167, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  moneyButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  moneyButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
   lightButton: {
-    width: 75, height: 75, borderRadius: 37.5,
+    width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-    backgroundColor: 'rgba(255, 204, 0, 0.85)',
-    borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
-    shadowRadius: 4.65, elevation: 8,
+    backgroundColor: 'rgba(179, 207, 229, 0.85)',
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
   },
-  lightButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
+  lightButtonText: { color: colors.primary, fontSize: 11, fontWeight: 'bold' },
   activeControlsRow: {
     position: 'absolute',
     bottom: 50,
@@ -1422,7 +1482,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 14,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 59, 48, 0.9)',
+    backgroundColor: colors.emergency,
     minWidth: 95,
     alignItems: 'center',
   },
@@ -1435,11 +1495,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderRadius: 24,
-    backgroundColor: 'rgba(0, 122, 255, 0.9)',
+    backgroundColor: colors.primary,
     minWidth: 95,
   },
   queryButtonRecording: {
-    backgroundColor: 'rgba(255, 59, 48, 0.9)',
+    backgroundColor: colors.emergency,
   },
   queryButtonText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
   queryStatusBanner: {
@@ -1450,20 +1510,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 20, 42, 0.85)',
+    backgroundColor: 'rgba(10, 25, 49, 0.95)',
     borderLeftWidth: 4,
-    borderLeftColor: '#007AFF',
+    borderLeftColor: colors.info,
     borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   queryStatusText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
   lightLuxText: {
-    color: '#FFF', fontSize: 48, fontWeight: 'bold', textAlign: 'center',
+    color: colors.textPrimary, fontSize: 48, fontWeight: 'bold', textAlign: 'center',
     marginVertical: 20,
   },
   lightBarContainer: {
-    height: 20, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 10,
+    height: 20, backgroundColor: 'rgba(10,25,49,0.15)', borderRadius: 10,
     marginHorizontal: 16, marginBottom: 16, overflow: 'hidden',
   },
   lightBarFill: {
@@ -1474,18 +1534,18 @@ const styles = StyleSheet.create({
   },
   accessibleOverlay: {
     position: 'absolute', top: 120, bottom: 40, left: 16, right: 16,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: 'rgba(10,25,49,0.92)',
     justifyContent: 'space-around',
     padding: 20,
     borderRadius: 24,
     zIndex: 100,
   },
   confirmButton: {
-    backgroundColor: '#10B981', flex: 1, margin: 10,
+    backgroundColor: colors.success, flex: 1, margin: 10,
     justifyContent: 'center', alignItems: 'center', borderRadius: 16,
   },
   cancelButton: {
-    backgroundColor: '#EF4444', flex: 1, margin: 10,
+    backgroundColor: colors.emergency, flex: 1, margin: 10,
     justifyContent: 'center', alignItems: 'center', borderRadius: 16,
   },
   verifyBtnText: {
@@ -1494,7 +1554,7 @@ const styles = StyleSheet.create({
   detectionBox: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: '#00E5FF',
+    borderColor: colors.info,
     borderRadius: 4,
     zIndex: 15,
   },
@@ -1502,8 +1562,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -18,
     left: 0,
-    backgroundColor: 'rgba(0, 229, 255, 0.8)',
-    color: '#000',
+    backgroundColor: colors.info,
+    color: '#FFF',
     fontSize: 10,
     fontWeight: 'bold',
     paddingHorizontal: 4,
@@ -1511,10 +1571,10 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   askCaptureText: { color: '#FFF', fontSize: 18, fontWeight: '600', backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 },
-  askResultContainer: { flex: 1, justifyContent: 'center', backgroundColor: colors.primaryDark },
-  askResultBox: { margin: 20, padding: 20, borderRadius: 16, backgroundColor: colors.cardDark },
-  askResultTitle: { color: colors.white, fontSize: 20, fontWeight: '700', marginBottom: 12 },
-  askResultText: { color: colors.textLight, fontSize: 16, lineHeight: 24, marginBottom: 20 },
+  askResultContainer: { flex: 1, justifyContent: 'center', backgroundColor: colors.background },
+  askResultBox: { margin: 20, padding: 20, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  askResultTitle: { color: colors.textPrimary, fontSize: 20, fontWeight: '700', marginBottom: 12 },
+  askResultText: { color: colors.textSecondary, fontSize: 16, lineHeight: 24, marginBottom: 20 },
   askResultButtons: {
     flexDirection: 'row', gap: 12,
   },
@@ -1525,19 +1585,38 @@ const styles = StyleSheet.create({
   askPlayText: { color: colors.white, fontSize: 16, fontWeight: '600' },
   askExitButton: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.15)',
+    paddingVertical: 14, borderRadius: 12, backgroundColor: colors.border,
   },
-  askExitText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  askExitText: { color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
   statusBadge: {
     position: 'absolute', top: 50, left: 20, flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
+    backgroundColor: 'rgba(10,25,49,0.7)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
   },
   statusDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
   statusText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
   alertBanner: {
     position: 'absolute', bottom: 40, left: 20, right: 20,
-    backgroundColor: 'rgba(16, 20, 42, 0.85)', borderLeftWidth: 4, borderLeftColor: '#00E5FF',
+    backgroundColor: 'rgba(10, 25, 49, 0.95)', borderLeftWidth: 4, borderLeftColor: colors.info,
     borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12,
   },
   alertText: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
+  scanButton: {
+    width: 70, height: 70, borderRadius: 35,
+    flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+    backgroundColor: colors.primary,
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
+  },
+  scanButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
+  logOutButton: {
+    width: 70, height: 70, borderRadius: 35,
+    flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+    backgroundColor: colors.emergency,
+    borderWidth: 1.5, borderColor: colors.border,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1,
+    shadowRadius: 3, elevation: 3,
+  },
+  logOutButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
 });
+

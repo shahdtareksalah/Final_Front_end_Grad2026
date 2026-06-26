@@ -60,9 +60,9 @@ export function VerifyEmailScreen({ navigation, route }: any) {
           <Ionicons name={iconName} size={72} color={iconColor} style={styles.icon} />
           <Text style={styles.title}>
             {status === 'verifying' ? 'Verifying...' :
-             status === 'success' ? 'Email Verified!' :
-             status === 'expired' ? 'Link Expired' :
-             'Verification Failed'}
+              status === 'success' ? 'Email Verified!' :
+                status === 'expired' ? 'Link Expired' :
+                  'Verification Failed'}
           </Text>
           <Text style={styles.message}>{message}</Text>
 

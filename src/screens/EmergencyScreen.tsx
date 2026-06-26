@@ -1,10 +1,13 @@
 import React from 'react';
-import { Alert, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Design System Components
+import { AppHeader } from '../components/AppHeader';
+import { AppButton } from '../components/AppButton';
 
 export function EmergencyScreen({ navigation }: any) {
   const { sendEmergency } = useSafety();
@@ -28,38 +31,40 @@ export function EmergencyScreen({ navigation }: any) {
   }, []);
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <AppHeader
+        title="SOS Emergency"
+        onBack={() => navigation.goBack()}
+      />
+
       <View style={styles.container}>
-        <TouchableOpacity
-          style={[styles.emergencyButton, isParent && styles.disabledButton]}
-          onPress={async () => {
-            if (isParent) {
-              Alert.alert('Action Disabled', 'SOS is only available for children.');
-              return;
-            }
-            try {
-              await sendEmergency('manual');
-            } catch (error) {
-              const message = error instanceof Error ? error.message : 'Emergency failed';
-              Alert.alert('Emergency Error', message);
-            }
-          }}
-          activeOpacity={isParent ? 1 : 0.9}
-        >
-          <Ionicons name="warning" size={48} color={colors.white} />
-          <Text style={styles.emergencyLabel}>EMERGENCY</Text>
-        </TouchableOpacity>
+        <View style={styles.ringContainer}>
+          <View style={[styles.outerRing, isParent && styles.disabledRing]} />
+          <View style={[styles.middleRing, isParent && styles.disabledRing]} />
+          <AppButton
+            title="EMERGENCY"
+            variant="danger"
+            onPress={async () => {
+              if (isParent) {
+                Alert.alert('Action Disabled', 'SOS is only available for children.');
+                return;
+              }
+              try {
+                await sendEmergency('manual');
+              } catch (error) {
+                const message = error instanceof Error ? error.message : 'Emergency failed';
+                Alert.alert('Emergency Error', message);
+              }
+            }}
+            icon="warning"
+            style={[styles.emergencyButton, isParent && styles.disabledButton]}
+            textStyle={styles.emergencyLabel}
+          />
+        </View>
 
         <Text style={styles.instruction}>
-          {isParent ? 'SOS Available for Children Only' : 'Press in case of emergency'}
+          {isParent ? 'SOS is Available for Children Only' : 'Press the button to broadcast an SOS panic alert to all emergency contacts.'}
         </Text>
-
-        <TouchableOpacity
-          style={styles.backLink}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backLinkText}>Back to Home</Text>
-        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -71,46 +76,62 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 40,
+    paddingHorizontal: 32,
+    paddingBottom: 64,
   },
-  emergencyButton: {
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: colors.emergency,
+  ringContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
-    shadowColor: colors.emergency,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    width: 280,
+    height: 280,
+    marginBottom: 40,
+  },
+  outerRing: {
+    position: 'absolute',
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: '#FFEBEE',
+    opacity: 0.5,
+  },
+  middleRing: {
+    position: 'absolute',
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    backgroundColor: '#FFCDD2',
+    opacity: 0.6,
+  },
+  disabledRing: {
+    backgroundColor: '#E5E7EB',
+  },
+  emergencyButton: {
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    alignItems: 'center',
+    justifyContent: 'center',
     elevation: 8,
+    shadowColor: colors.emergency,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
   },
   disabledButton: {
     backgroundColor: '#9CA3AF',
     shadowColor: '#9CA3AF',
   },
   emergencyLabel: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     color: colors.white,
-    marginTop: 12,
     letterSpacing: 1,
   },
   instruction: {
-    fontSize: 16,
+    fontSize: 15,
     color: colors.textSecondary,
-    marginBottom: 48,
-  },
-  backLink: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  backLinkText: {
-    fontSize: 16,
-    color: colors.info,
-    fontWeight: '500',
-    textDecorationLine: 'underline',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginTop: 20,
   },
 });

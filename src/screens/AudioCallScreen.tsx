@@ -299,40 +299,77 @@ export function AudioCallScreen({ navigation, route }: any) {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <Text style={styles.status}>{statusText}</Text>
-        <View style={styles.avatar}>
-          <Ionicons name="person" size={54} color={colors.white} />
+        <View style={styles.statusContainer}>
+          <Ionicons name="radio" size={16} color={colors.textLight} />
+          <Text style={styles.statusText}>{statusText}</Text>
         </View>
+
+        <View style={styles.avatarOuterRing}>
+          <View style={styles.avatarInnerRing}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarInitials}>
+                {(displayName || '?').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          </View>
+        </View>
+
         <Text style={styles.title} numberOfLines={2}>
           {displayName || (params.isIncoming ? 'Incoming call' : 'Audio call')}
         </Text>
         <Text style={styles.subtitle}>
           {callState === 'connected'
             ? remoteUsers.length > 0
-              ? 'In call'
-              : 'Waiting for the other person'
+              ? 'Active audio connection'
+              : 'Waiting for remote response'
             : callState === 'ringing'
-              ? 'Waiting for answer...'
+              ? 'Ringing contact...'
               : callState === 'initiating'
-                ? 'Starting call...'
-                : 'Call ended'}
+                ? 'Connecting RTC network...'
+                : 'Call completed'}
         </Text>
 
         <View style={styles.controls}>
-          <TouchableOpacity style={styles.controlButton} onPress={toggleMute}>
-            <Ionicons name={muted ? 'mic-off' : 'mic'} size={24} color={colors.white} />
+          <View style={styles.controlWrapper}>
+            <TouchableOpacity 
+              style={[styles.controlButton, muted && styles.controlButtonActive]} 
+              onPress={toggleMute}
+              accessibilityLabel={muted ? "Unmute mic" : "Mute mic"}
+            >
+              <Ionicons 
+                name={muted ? 'mic-off' : 'mic'} 
+                size={24} 
+                color={muted ? colors.white : colors.primary} 
+              />
+            </TouchableOpacity>
             <Text style={styles.controlText}>{muted ? 'Muted' : 'Mute'}</Text>
-          </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity style={[styles.controlButton, styles.hangupButton]} onPress={hangUp}>
-            <Ionicons name="call" size={28} color={colors.white} style={styles.hangupIcon} />
-            <Text style={styles.controlText}>Hang up</Text>
-          </TouchableOpacity>
+          <View style={styles.controlWrapper}>
+            <TouchableOpacity 
+              style={[styles.controlButton, styles.hangupButton]} 
+              onPress={hangUp}
+              accessibilityLabel="Hang up call"
+            >
+              <Ionicons name="call" size={28} color={colors.white} style={styles.hangupIcon} />
+            </TouchableOpacity>
+            <Text style={[styles.controlText, { color: colors.emergency }]}>End Call</Text>
+          </View>
 
-          <TouchableOpacity style={styles.controlButton} onPress={toggleSpeaker}>
-            <Ionicons name={speakerOn ? 'volume-high' : 'volume-low'} size={24} color={colors.white} />
-            <Text style={styles.controlText}>{speakerOn ? 'Speaker' : 'Earpiece'}</Text>
-          </TouchableOpacity>
+          <View style={styles.controlWrapper}>
+            <TouchableOpacity 
+              style={[styles.controlButton, speakerOn && styles.controlButtonActive]} 
+              onPress={toggleSpeaker}
+              accessibilityLabel={speakerOn ? "Turn speaker off" : "Turn speaker on"}
+            >
+              <Ionicons 
+                name={speakerOn ? 'volume-high' : 'volume-low'} 
+                size={24} 
+                color={speakerOn ? colors.white : colors.primary} 
+              />
+            </TouchableOpacity>
+            <Text style={styles.controlText}>{speakerOn ? 'Speaker' : 'Handset'}</Text>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -340,67 +377,122 @@ export function AudioCallScreen({ navigation, route }: any) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
+  safe: { flex: 1, backgroundColor: colors.background },
   container: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
+    justifyContent: 'space-between',
+    paddingVertical: 48,
+    paddingHorizontal: 24,
   },
-  status: {
-    color: colors.textLight,
-    fontSize: 15,
+  statusContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(26, 61, 99, 0.08)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 6,
+    marginTop: 20,
+  },
+  statusText: {
+    color: colors.textPrimary,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 28,
+    letterSpacing: 0.5,
   },
-  avatar: {
-    width: 124,
-    height: 124,
-    borderRadius: 62,
-    backgroundColor: colors.info,
+  avatarOuterRing: {
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: 'rgba(179, 207, 229, 0.25)', // Faded soft blue
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+  },
+  avatarInnerRing: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    backgroundColor: 'rgba(179, 207, 229, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatar: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: colors.cardLight, // Dominant Surface #B3CFE5
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.border,
+  },
+  avatarInitials: {
+    fontSize: 48,
+    fontWeight: '800',
+    color: colors.textPrimary,
   },
   title: {
-    color: colors.white,
+    color: colors.textPrimary,
     fontSize: 28,
     fontWeight: '800',
     textAlign: 'center',
+    paddingHorizontal: 20,
   },
   subtitle: {
-    color: colors.textLight,
-    fontSize: 15,
-    marginTop: 10,
-    marginBottom: 52,
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: -8,
+    marginBottom: 40,
   },
   controls: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  controlButton: {
-    flex: 1,
-    minHeight: 92,
-    borderRadius: 16,
-    backgroundColor: colors.cardDark,
-    borderWidth: 1,
-    borderColor: '#2E3E52',
+    justifyContent: 'space-evenly',
     alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  controlWrapper: {
+    alignItems: 'center',
     gap: 8,
   },
+  controlButton: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  controlButtonActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
   hangupButton: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: colors.emergency,
     borderColor: colors.emergency,
+    shadowColor: colors.emergency,
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
   },
   hangupIcon: {
     transform: [{ rotate: '135deg' }],
   },
   controlText: {
-    color: colors.white,
+    color: colors.textPrimary,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

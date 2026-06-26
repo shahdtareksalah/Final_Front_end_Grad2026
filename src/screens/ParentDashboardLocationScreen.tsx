@@ -12,14 +12,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Button } from '../components/Button';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
 import type { NormalizedSafeZone } from '../utils/locationNormalizers';
 
-// ---------------------------------------------------------------------------
-// Navigation types
-// ---------------------------------------------------------------------------
+// Design System Components
+import { AppHeader } from '../components/AppHeader';
+import { AppButton } from '../components/AppButton';
+import { DashboardCard } from '../components/DashboardCard';
+import { StatusBadge } from '../components/StatusBadge';
+
 type RootStackParamList = {
   ParentDashboardLocation: { dependentId: string; dependentName: string };
   CreateSafeZone: {
@@ -34,15 +36,10 @@ type RootStackParamList = {
 };
 type Props = NativeStackScreenProps<RootStackParamList, 'ParentDashboardLocation'>;
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 export function ParentDashboardLocationScreen({ navigation, route }: Props) {
   const { dependentId = '', dependentName = 'Unknown' } = route.params ?? {};
   const [isLoadingZones, setIsLoadingZones] = useState(false);
 
-  // Keep a stable local copy of zones – only reset when switching to a DIFFERENT child
-  // so returning from CreateSafeZone never flashes an empty list
   const [displayedZones, setDisplayedZones] = useState<NormalizedSafeZone[]>([]);
   const lastFetchedIdRef = useRef<string>('');
   const lastFetchTimeRef = useRef<number>(0);
@@ -54,7 +51,6 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
     fetchSafeZones,
   } = useSafety();
 
-  // Sync displayedZones from context – filter to this child only
   useEffect(() => {
     const childZones = safeZones.filter(
       (z) => !z.dependentId || String(z.dependentId) === String(dependentId),
@@ -62,7 +58,6 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
     setDisplayedZones(childZones);
   }, [safeZones, dependentId]);
 
-  // Fetch safe zones for this child on focus
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
@@ -70,12 +65,10 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
       const sameChild = lastFetchedIdRef.current === dependentId;
       const fresh = now - lastFetchTimeRef.current < FETCH_THROTTLE_MS;
 
-      // Clear stale zones immediately only when switching to a different child
       if (!sameChild) {
         setDisplayedZones([]);
       }
 
-      // Skip full re-fetch if we just fetched this child recently
       if (sameChild && fresh) return;
 
       lastFetchedIdRef.current = dependentId;
@@ -96,9 +89,6 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
     }, [dependentId, fetchSafeZones]),
   );
 
-  // -------------------------------------------------------------------------
-  // Handlers
-  // -------------------------------------------------------------------------
   const handleDeleteZone = useCallback(
     async (zoneId: string) => {
       Alert.alert('Delete Safe Zone', 'Are you sure you want to remove this safe zone?', [
@@ -130,205 +120,218 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
     [navigation, dependentId, dependentName],
   );
 
-  // -------------------------------------------------------------------------
-  // Render
-  // -------------------------------------------------------------------------
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.white} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleGroup}>
-          <Text style={styles.headerTitle}>{dependentName}</Text>
-          <Text style={styles.headerSubtitle}>Safe Zone Management</Text>
-        </View>
-
-        <View style={styles.headerButton}>
-          <Ionicons name="shield-checkmark" size={20} color={colors.primary} />
-        </View>
-      </View>
+      <AppHeader 
+        title={dependentName} 
+        onBack={() => navigation.goBack()}
+        rightElement={
+          <Ionicons name="shield-checkmark" size={24} color={colors.primary} />
+        }
+      />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
-
-
-        {/* ── Safe Zones Card ── */}
-        <View style={styles.sectionCard}>
-          {/* Section header */}
+        <DashboardCard style={styles.sectionCard}>
+          {/* Custom Header Row */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionIconWrap}>
-              <Ionicons name="shield" size={16} color={colors.primary} />
+              <Ionicons name="shield-outline" size={20} color={colors.primary} />
             </View>
-            <Text style={styles.sectionTitle}>Safe Zones</Text>
-            <Text style={styles.zoneBadgeCount}>{displayedZones.length}</Text>
+            <View style={styles.headerTitles}>
+              <Text style={styles.sectionTitle}>Safe Alert Zones</Text>
+              <Text style={styles.sectionSubtitle}>Virtual fences configured for location boundaries</Text>
+            </View>
+            <StatusBadge type="info" label={`${displayedZones.length} Total`} />
           </View>
 
-          <Button title="+ Create Safe Zone" onPress={handleNavigateToCreate} style={styles.createBtn} />
+          <AppButton 
+            title="Create Safe Zone" 
+            onPress={handleNavigateToCreate} 
+            icon="add-outline"
+            style={styles.createBtn} 
+          />
 
           {isLoadingZones ? (
-            <View style={styles.emptyZones}>
+            <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.emptyZonesHint}>Loading safe zones…</Text>
+              <Text style={styles.loadingText}>Syncing safe boundaries…</Text>
             </View>
           ) : displayedZones.length === 0 ? (
-            <View style={styles.emptyZones}>
-              <Ionicons name="map-outline" size={36} color={colors.textLight} />
-              <Text style={styles.emptyZonesText}>No safe zones set up yet</Text>
-              <Text style={styles.emptyZonesHint}>Tap the button above to add one</Text>
+            <View style={styles.emptyContainer}>
+              <Ionicons name="map-outline" size={48} color={colors.textLight} />
+              <Text style={styles.emptyText}>No safe boundary zones yet</Text>
+              <Text style={styles.emptySub}>Set up safe zone bubbles to receive push alerts when dependents exit them.</Text>
             </View>
           ) : (
             displayedZones.map((zone) => (
               <View key={zone.id} style={styles.zoneRow}>
                 <View style={styles.zoneIconWrap}>
-                  <Ionicons name="shield-checkmark" size={15} color={colors.primary} />
+                  <Ionicons name="locate-outline" size={18} color={colors.primary} />
                 </View>
                 <View style={styles.zoneInfo}>
                   <Text style={styles.zoneName}>{zone.name}</Text>
                   {Number.isFinite(zone.radius) && zone.radius > 0 && (
-                    <Text style={styles.zoneRadius}>{zone.radius} m radius</Text>
+                    <Text style={styles.zoneRadius}>{zone.radius} meters radius</Text>
                   )}
                 </View>
-                <TouchableOpacity
-                  style={styles.editBtn}
-                  onPress={() => handleNavigateToEdit(zone)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="create-outline" size={16} color={colors.white} />
-                  <Text style={styles.actionBtnText}>Edit</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.deleteBtn}
-                  onPress={() => void handleDeleteZone(zone.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="trash-outline" size={16} color={colors.white} />
-                  <Text style={styles.actionBtnText}>Delete</Text>
-                </TouchableOpacity>
+                <View style={styles.actions}>
+                  <TouchableOpacity
+                    style={styles.editBtn}
+                    onPress={() => handleNavigateToEdit(zone)}
+                    accessibilityLabel="Edit Zone"
+                  >
+                    <Ionicons name="create-outline" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => void handleDeleteZone(zone.id)}
+                    accessibilityLabel="Delete Zone"
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.emergency} />
+                  </TouchableOpacity>
+                </View>
               </View>
             ))
           )}
-        </View>
+        </DashboardCard>
 
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-const CARD_BG = '#1E2A3A';
-const BORDER = '#2E3E52';
-
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-
-  /* Header */
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    backgroundColor: colors.backgroundDark,
-    gap: 10,
-  },
-  headerButton: {
-    width: 40, height: 40, borderRadius: 10,
-    backgroundColor: CARD_BG,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerTitleGroup: { flex: 1 },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: colors.white },
-  headerSubtitle: { fontSize: 12, color: colors.textLight, marginTop: 1 },
-
-  /* Scroll */
+  safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
-
-
-
-  /* Section card */
+  scrollContent: { paddingBottom: 40 },
+  
+  // Section Card container
   sectionCard: {
-    backgroundColor: CARD_BG,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1, borderColor: BORDER,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
+    marginTop: 20,
+    padding: 20,
   },
   sectionHeader: {
-    flexDirection: 'row', alignItems: 'center',
-    gap: 10, marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   sectionIconWrap: {
-    width: 32, height: 32, borderRadius: 8,
-    backgroundColor: 'rgba(59,130,246,0.15)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  sectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.white },
-  zoneBadgeCount: {
-    minWidth: 22, height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(59,130,246,0.2)',
-    textAlign: 'center',
-    lineHeight: 22,
-    fontSize: 12, fontWeight: '700',
-    color: '#93C5FD',
-    paddingHorizontal: 4,
-  },
-
-  createBtn: { marginBottom: 16 },
-
-  /* Empty state */
-  emptyZones: {
-    alignItems: 'center', gap: 6,
-    paddingVertical: 28,
-  },
-  emptyZonesText: { fontSize: 14, fontWeight: '600', color: colors.textLight },
-  emptyZonesHint: { fontSize: 12, color: colors.textLight, opacity: 0.6 },
-
-  /* Zone row */
-  zoneRow: {
-    flexDirection: 'row', alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10, paddingHorizontal: 12,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    width: 40,
+    height: 40,
     borderRadius: 10,
-    borderWidth: 1, borderColor: BORDER,
-    marginTop: 8,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  headerTitles: {
+    flex: 1,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  sectionSubtitle: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+
+  createBtn: { 
+    marginBottom: 20,
+    width: '100%',
+  },
+
+  // States
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    backgroundColor: '#F6FAFD',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+
+  // Zones rows
+  zoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 10,
   },
   zoneIconWrap: {
-    width: 32, height: 32, borderRadius: 8,
-    backgroundColor: 'rgba(59,130,246,0.12)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  zoneInfo: { flex: 1 },
-  zoneName: { fontSize: 13, fontWeight: '600', color: colors.white },
-  zoneRadius: { fontSize: 11, color: colors.textLight, marginTop: 2 },
-
-  /* Action buttons */
-  editBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 10, paddingVertical: 6,
+    width: 36,
+    height: 36,
     borderRadius: 8,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  zoneInfo: {
+    flex: 1,
+  },
+  zoneName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  zoneRadius: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  editBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
   },
   deleteBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#DC2626',
-    paddingHorizontal: 10, paddingVertical: 6,
+    width: 32,
+    height: 32,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFF5F5',
   },
-  actionBtnText: { fontSize: 11, fontWeight: '700', color: colors.white },
 });

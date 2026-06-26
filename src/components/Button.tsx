@@ -76,10 +76,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primary: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.info,
   },
   secondary: {
-    backgroundColor: colors.info,
+    backgroundColor: colors.primary,
   },
   outline: {
     backgroundColor: colors.white,

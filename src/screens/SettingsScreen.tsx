@@ -1,19 +1,21 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Card } from '../components/Card';
-import { Button } from '../components/Button';
+import { DashboardCard } from '../components/DashboardCard';
+import { AppButton } from '../components/AppButton';
 import { colors } from '../theme/colors';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { Input } from '../components/Input';
+import { AppInput } from '../components/AppInput';
+import { AppHeader } from '../components/AppHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafety } from '../context/SafetyContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { resetCurrentUserId } from '../context/CallContext';
 import { clearTokens } from '../api/client';
 import { clearPushTokenMemo } from '../services/notificationService';
+import { AuthContext } from '../context/AuthContext';
 
 type Props = { navigation: NativeStackNavigationProp<RootStackParamList, 'Settings'> };
 
@@ -35,7 +37,7 @@ function SettingsRow({
         <Text style={rowStyles.title}>{title}</Text>
         <Text style={rowStyles.subtitle}>{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={22} color={colors.textLight} />
+      <Ionicons name="chevron-forward" size={20} color={colors.primary} />
     </TouchableOpacity>
   );
 }
@@ -46,23 +48,24 @@ const rowStyles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: 'rgba(26, 61, 99, 0.12)',
   },
   iconBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.cardLight,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
   },
   text: { flex: 1 },
-  title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  subtitle: { fontSize: 13, color: colors.textLight, marginTop: 2 },
+  title: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  subtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
 });
 
 export function SettingsScreen({ navigation }: Props) {
+  const auth = useContext(AuthContext);
   const { emergencyPhone, setEmergencyPhone, setSafeZoneFromCurrentLocation, requestLocationPermissions, safeZone, resetSafety } =
     useSafety();
   const { resetNotifications } = useNotifications();
@@ -70,8 +73,23 @@ export function SettingsScreen({ navigation }: Props) {
   const [zoneName, setZoneName] = useState(safeZone?.name ?? 'Home');
   const [radiusMeters, setRadiusMeters] = useState(String(safeZone?.radiusMeters ?? 400));
   const [loggingOut, setLoggingOut] = useState(false);
+  const [isParent, setIsParent] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  // دالة الـ Logout المحترفة المدمجة بالكامل لتنظيف كاش التطبيق
+  useEffect(() => {
+    AsyncStorage.getItem('user_profile').then((raw) => {
+      if (raw) {
+        try {
+          const profile = JSON.parse(raw);
+          if (profile?.role === 'parent' || profile?.user?.role === 'parent') {
+            setIsParent(true);
+          }
+        } catch { /* ignore */ }
+      }
+      setLoading(false);
+    });
+  }, []);
+
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -85,7 +103,7 @@ export function SettingsScreen({ navigation }: Props) {
       resetCurrentUserId();
       clearPushTokenMemo();
     } catch (_err) {
-      // الاستمرار في التوجيه حتى لو فشل التنظيف الجزئي
+      // Continue navigation even if partial cache clear fails
     }
     navigation.reset({
       index: 0,
@@ -93,41 +111,64 @@ export function SettingsScreen({ navigation }: Props) {
     });
   };
 
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <AppHeader title="Settings" onBack={() => navigation.goBack()} />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const isAdmin = auth?.user?.role === 'admin';
+
+  if (!isParent && !isAdmin) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <AppHeader title="Settings" onBack={() => navigation.goBack()} />
+        <View style={styles.childContainer}>
+          <AppButton
+            title={loggingOut ? 'Logging Out...' : 'Logout'}
+            variant="outline"
+            onPress={() => void handleLogout()}
+            disabled={loggingOut}
+            icon="log-out-outline"
+            style={styles.childLogoutBtn}
+            textStyle={{ color: colors.emergency }}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.white} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Settings</Text>
-          <Text style={styles.headerSub}>Manage your account and preferences</Text>
-        </View>
-      </View>
+      <AppHeader title="Settings" onBack={() => navigation.goBack()} />
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.sectionLabel}>
-          <Ionicons name="shield-outline" size={18} color={colors.textPrimary} /> Dashboards
-        </Text>
-        <Card>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="shield-outline" size={18} color={colors.primary} />
+          <Text style={styles.sectionLabel}>Dashboards</Text>
+        </View>
+        <DashboardCard>
+          {isAdmin && (
+            <SettingsRow
+              icon={<Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />}
+              title="Admin Dashboard"
+              subtitle="Manage system configurations and users"
+              onPress={() => navigation.navigate('AdminDashboard')}
+            />
+          )}
           <SettingsRow
-            icon={<Ionicons name="people-outline" size={22} color={colors.primary} />}
-            title="Admin Dashboard"
-            subtitle="Manage system and users"
-            onPress={() => navigation.navigate('AdminDashboard')}
-          />
-          {/* 💡 مدموج لدعم مسار شاشتك الأصلية ParentDashboard واسم زميلتك الشامل Dashboard */}
-          <SettingsRow
-            icon={<Ionicons name="people-outline" size={22} color={colors.primary} />}
+            icon={<Ionicons name="people-outline" size={20} color={colors.primary} />}
             title="Dashboard"
-            subtitle="Monitor users and activities"
+            subtitle="Monitor linked users and activity logs"
             onPress={() => {
               try {
                 navigation.navigate('ParentDashboard');
@@ -136,133 +177,174 @@ export function SettingsScreen({ navigation }: Props) {
               }
             }}
           />
-        </Card>
+        </DashboardCard>
 
-        <Text style={styles.sectionLabel}>Account Settings</Text>
-        <Card>
-          <Input
-            label="Emergency Phone"
+        <View style={styles.sectionHeader}>
+          <Ionicons name="person-outline" size={18} color={colors.primary} />
+          <Text style={styles.sectionLabel}>Account Settings</Text>
+        </View>
+        <DashboardCard>
+          <AppInput
+            label="Emergency Contact Phone"
             value={phoneDraft}
             onChangeText={setPhoneDraft}
             placeholder="+1 555 0100"
             keyboardType="phone-pad"
+            icon="call-outline"
           />
-          <Button title="Save Emergency Contact" onPress={() => void setEmergencyPhone(phoneDraft)} />
-          {/* 💡 رجعنا ربط شاشتك لـ AlertHistory عشان تفضل شغالة وسليمة */}
+          <AppButton
+            title="Save Contact Number"
+            onPress={() => void setEmergencyPhone(phoneDraft)}
+            style={styles.saveBtn}
+          />
           <SettingsRow
-            icon={<Ionicons name="notifications-outline" size={22} color={colors.primary} />}
-            title="Notifications"
-            subtitle="Manage alert preferences"
+            icon={<Ionicons name="notifications-outline" size={20} color={colors.primary} />}
+            title="Alert History"
+            subtitle="Manage broadcast preferences and past alarms"
             onPress={() => navigation.navigate('AlertHistory')}
           />
           <SettingsRow
-            icon={<Ionicons name="lock-closed-outline" size={22} color={colors.primary} />}
+            icon={<Ionicons name="lock-closed-outline" size={20} color={colors.primary} />}
             title="Privacy & Security"
-            subtitle="Control your data"
-            onPress={() => {}}
+            subtitle="Control data storage and tracking preferences"
+            onPress={() => { }}
           />
-        </Card>
+        </DashboardCard>
 
-        <Text style={styles.sectionLabel}>Safe Zone</Text>
-        <Card>
-          <Input label="Zone Name" value={zoneName} onChangeText={setZoneName} placeholder="Home / School" />
-          <Input
-            label="Radius (meters)"
+        <View style={styles.sectionHeader}>
+          <Ionicons name="locate-outline" size={18} color={colors.primary} />
+          <Text style={styles.sectionLabel}>Safe Zone Settings</Text>
+        </View>
+        <DashboardCard>
+          <AppInput
+            label="Zone Label Name"
+            value={zoneName}
+            onChangeText={setZoneName}
+            placeholder="e.g. Home, School"
+            icon="home-outline"
+          />
+          <AppInput
+            label="Boundary Radius (meters)"
             value={radiusMeters}
             onChangeText={setRadiusMeters}
             placeholder="400"
             keyboardType="numeric"
+            icon="resize-outline"
           />
-          <Button
-            title="Set Safe Zone From Current Location"
+          <AppButton
+            title="Set Zone at Current Location"
             onPress={async () => {
               const granted = await requestLocationPermissions();
-              if (!granted) {
-                return;
-              }
+              if (!granted) return;
               const parsedRadius = Number(radiusMeters);
               await setSafeZoneFromCurrentLocation(parsedRadius > 0 ? parsedRadius : 400, zoneName || 'Home');
             }}
+            variant="secondary"
+            style={styles.saveBtn}
           />
           {safeZone && (
-            <Text style={styles.version}>
-              Active: {safeZone.name} ({safeZone.radiusMeters}m)
-            </Text>
+            <View style={styles.activeZoneBadge}>
+              <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
+              <Text style={styles.activeZoneText}>
+                Active Zone: {safeZone.name} ({safeZone.radiusMeters}m radius)
+              </Text>
+            </View>
           )}
-        </Card>
+        </DashboardCard>
 
-        <Text style={styles.sectionLabel}>Support</Text>
-        <Card>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
+          <Text style={styles.sectionLabel}>Support & Info</Text>
+        </View>
+        <DashboardCard>
           <SettingsRow
-            icon={<Ionicons name="help-circle-outline" size={22} color={colors.primary} />}
-            title="Help & Support"
-            subtitle="Get assistance"
-            onPress={() => {}}
+            icon={<Ionicons name="help-circle-outline" size={20} color={colors.primary} />}
+            title="Help & Support Center"
+            subtitle="View FAQ guides and request developer support"
+            onPress={() => { }}
           />
-        </Card>
+        </DashboardCard>
 
-        <Button
+        <AppButton
           title={loggingOut ? 'Logging Out...' : 'Log Out'}
-          variant="ghost"
+          variant="outline"
           onPress={() => void handleLogout()}
           disabled={loggingOut}
-          icon={<Ionicons name="log-out-outline" size={22} color={colors.emergency} />}
+          icon="log-out-outline"
           style={styles.logoutBtn}
+          textStyle={{ color: colors.emergency }}
         />
 
-        <Text style={styles.version}>SmartAid Version 1.0.0</Text>
+        <Text style={styles.version}>SmartAid Connected Protection · Version 1.0.0</Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colors.backgroundDark,
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerCenter: { flex: 1 },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  headerSub: {
-    fontSize: 14,
-    color: colors.textLight,
-    marginTop: 2,
-  },
+  safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 40 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 20,
+    marginTop: 24,
+    marginBottom: 4,
+    gap: 8,
+  },
   sectionLabel: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginHorizontal: 20,
-    marginTop: 20,
-    marginBottom: 8,
+  },
+  saveBtn: {
+    marginTop: 4,
+    marginBottom: 16,
+    borderRadius: 10,
+  },
+  activeZoneBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(26, 61, 99, 0.08)',
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 4,
+    gap: 6,
+  },
+  activeZoneText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textPrimary,
   },
   logoutBtn: {
     marginHorizontal: 20,
-    marginTop: 24,
+    marginTop: 28,
+    borderColor: '#FFCDD2',
+    backgroundColor: '#FFF5F5',
   },
   version: {
-    fontSize: 13,
-    color: colors.textLight,
+    fontSize: 12,
+    color: colors.textSecondary,
     textAlign: 'center',
-    marginTop: 24,
+    marginTop: 32,
+    fontWeight: '500',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  childContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    backgroundColor: colors.background,
+  },
+  childLogoutBtn: {
+    width: '100%',
+    borderColor: '#FFCDD2',
+    backgroundColor: '#FFF5F5',
   },
 });

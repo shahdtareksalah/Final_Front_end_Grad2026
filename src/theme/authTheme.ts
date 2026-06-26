@@ -5,27 +5,27 @@
 
 export const authTheme = {
   colors: {
-    pageBackground: '#EAE0CF',
-    card: '#FFFFFF',
-    textPrimary: '#111844',
-    textSecondary: '#4B5694',
-    label: '#4B5694',
-    placeholder: '#7288AE',
+    pageBackground: '#F6FAFD',
+    card: '#B3CFE5', // Soft Blue dominant card
+    textPrimary: '#0A1931', // High Emphasis Navy
+    textSecondary: '#1A3D63', // Brand Navy
+    label: '#0A1931',
+    placeholder: '#4A7FA7',
     inputBackground: '#FFFFFF',
-    inputBorder: '#7288AE',
-    divider: '#7288AE',
-    dividerText: '#4B5694',
-    gradientStart: '#111844',
-    gradientEnd: '#4B5694',
-    socialBorder: '#7288AE',
+    inputBorder: '#1A3D63',
+    divider: '#1A3D63',
+    dividerText: '#1A3D63',
+    gradientStart: '#1A3D63',
+    gradientEnd: '#4A7FA7',
+    socialBorder: '#1A3D63',
     facebook: '#1877F2',
     google: '#DB4437',
     error: '#EF4444',
   },
   radius: {
-    card: 32,
-    input: 16,
-    button: 16,
+    card: 24,
+    input: 12,
+    button: 12,
     pill: 999,
   },
   spacing: {

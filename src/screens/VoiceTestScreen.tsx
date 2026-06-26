@@ -1,11 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { CommandRegistry, executeCommand } from '../services/voice/commands';
 import { colors } from '../theme/colors';
 import type { VoiceCommand } from '../types/voice';
+import { AppHeader } from '../components/AppHeader';
+import { DashboardCard } from '../components/DashboardCard';
+import { StatusBadge } from '../components/StatusBadge';
 
 type Props = {
   navigation: any;
@@ -30,84 +33,146 @@ export function VoiceTestScreen({ navigation }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" color={colors.white} size={24} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Voice Navigation</Text>
-      </View>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <AppHeader title="Voice Setup & Commands" onBack={() => navigation.goBack()} />
 
-      <View style={styles.body}>
-        <VoiceRecorder onTranscriptionComplete={handleTranscription} />
+      <ScrollView 
+        style={styles.scroll} 
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <DashboardCard title="Voice Assistant setup">
+          <Text style={styles.cardDesc}>
+            Test microphone calibration and voice navigation commands. Say a phrase aloud to trigger page redirects.
+          </Text>
+          <View style={styles.recorderContainer}>
+            <VoiceRecorder onTranscriptionComplete={handleTranscription} />
+          </View>
+        </DashboardCard>
 
         {matchedCommand && (
-          <View style={styles.commandBox}>
-            <Text style={styles.commandLabel}>Navigating to</Text>
-            <Text style={styles.commandText}>{matchedCommand.screen}</Text>
+          <View style={styles.matchedCommandBadge}>
+            <View style={styles.badgeHeader}>
+              <Ionicons name="sparkles" size={16} color={colors.primary} />
+              <Text style={styles.matchedTitle}>Executing Command</Text>
+            </View>
+            <Text style={styles.matchedText}>Navigating to screen: {matchedCommand.screen}</Text>
           </View>
         )}
 
-        <View style={styles.resultBox}>
-          <Text style={styles.resultLabel}>Transcribed text</Text>
-          <Text style={styles.resultText}>
-            {transcribedText || 'Say a command like "Login", "Sign in", or "Create account".'}
-          </Text>
-        </View>
-
-        <View style={styles.helpBox}>
-          <Text style={styles.helpTitle}>Available commands</Text>
-          {registry.getAll().map((cmd) => (
-            <Text key={cmd.id} style={styles.helpItem}>
-              {cmd.phrases.slice(0, 2).join(', ')} → {cmd.screen}
+        <DashboardCard title="Live Audio Transcript">
+          <View style={styles.transcriptBox}>
+            <Text style={styles.transcriptText}>
+              {transcribedText ? `"${transcribedText}"` : 'Awaiting speech... Say a phrase like "open dashboard" or "sign in".'}
             </Text>
+          </View>
+        </DashboardCard>
+
+        <DashboardCard title="Supported Voice Phrases">
+          <Text style={styles.cardDesc}>
+            The system listens for specific target keywords to navigate the app hands-free:
+          </Text>
+          {registry.getAll().map((cmd) => (
+            <View key={cmd.id} style={styles.commandRow}>
+              <View style={styles.commandPhrases}>
+                <Ionicons name="mic-outline" size={14} color={colors.primary} />
+                <Text style={styles.phraseText} numberOfLines={1}>
+                  "{cmd.phrases.slice(0, 2).join('" or "')}"
+                </Text>
+              </View>
+              <View style={styles.arrowIcon}>
+                <Ionicons name="arrow-forward" size={12} color={colors.textSecondary} />
+              </View>
+              <Text style={styles.commandScreenText}>{cmd.screen}</Text>
+            </View>
           ))}
-        </View>
-      </View>
+        </DashboardCard>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-  header: {
+  safe: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 32 },
+  cardDesc: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  recorderContainer: {
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  matchedCommandBadge: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#A5D6A7',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    marginHorizontal: 20,
+    marginVertical: 6,
+    gap: 4,
+  },
+  badgeHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    gap: 6,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.cardDark,
-    alignItems: 'center',
+  matchedTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#2E7D32',
+    letterSpacing: 0.5,
+  },
+  matchedText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1B5E20',
+  },
+  transcriptBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minHeight: 70,
     justifyContent: 'center',
   },
-  headerTitle: { color: colors.white, fontSize: 20, fontWeight: '700' },
-  body: { flex: 1, padding: 24, gap: 16 },
-  commandBox: {
-    backgroundColor: colors.success,
-    borderRadius: 12,
-    padding: 14,
+  transcriptText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 20,
+    fontStyle: 'italic',
+  },
+  commandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(26, 61, 99, 0.12)',
+    justifyContent: 'space-between',
   },
-  commandLabel: { color: colors.white, fontSize: 12, fontWeight: '600' },
-  commandText: { color: colors.white, fontSize: 18, fontWeight: '700' },
-  resultBox: {
-    backgroundColor: colors.cardDark,
-    borderRadius: 12,
-    padding: 16,
-    minHeight: 80,
+  commandPhrases: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
   },
-  resultLabel: { color: colors.textLight, fontSize: 12, fontWeight: '600', marginBottom: 8 },
-  resultText: { color: colors.white, fontSize: 16, lineHeight: 24 },
-  helpBox: {
-    backgroundColor: colors.cardDark,
-    borderRadius: 12,
-    padding: 16,
+  phraseText: {
+    fontSize: 13,
+    color: colors.textPrimary,
+    fontWeight: '700',
   },
-  helpTitle: { color: colors.textLight, fontSize: 12, fontWeight: '600', marginBottom: 8 },
-  helpItem: { color: colors.textSecondary, fontSize: 12, lineHeight: 20 },
+  arrowIcon: {
+    paddingHorizontal: 8,
+  },
+  commandScreenText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textSecondary,
+  },
 });

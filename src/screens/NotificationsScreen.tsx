@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../theme/colors';
 import { useNotifications } from '../context/NotificationsContext';
+import { AppHeader } from '../components/AppHeader';
 
 export function NotificationsScreen({ navigation }: any) {
   const { notifications, refreshNotifications, markAllSeen, markSeen, loading } = useNotifications();
@@ -19,7 +20,6 @@ export function NotificationsScreen({ navigation }: any) {
     await markSeen([item.id]);
 
     if (item.type === 'missed_call' || item.type === 'call_declined') {
-      // Navigate to call the other user back
       if (item.other_user_id) {
         navigation.navigate('AudioCall', {
           receiverId: item.other_user_id,
@@ -28,7 +28,6 @@ export function NotificationsScreen({ navigation }: any) {
         });
       }
     } else if (item.type === 'alert') {
-      // Check if current user is a parent → show child location
       try {
         const raw = await AsyncStorage.getItem('user_profile');
         if (raw) {
@@ -60,54 +59,65 @@ export function NotificationsScreen({ navigation }: any) {
 
   const getIconBg = (type: string) => {
     switch (type) {
-      case 'missed_call': return '#FFF3E0';
-      case 'call_declined': return '#FEE2E2';
-      case 'alert': return '#FEE2E2';
-      default: return '#F5F5F5';
+      case 'missed_call': return '#FFEFC2';
+      case 'call_declined': return '#FFF0F0';
+      case 'alert': return '#FFF0F0';
+      default: return '#FFFFFF';
     }
   };
 
   const getIconColor = (type: string) => {
     switch (type) {
-      case 'missed_call': return '#FF9800';
-      case 'call_declined': return '#EF4444';
-      case 'alert': return '#EF4444';
-      default: return '#666';
+      case 'missed_call': return colors.textLight; // Accent Blue
+      case 'call_declined': return colors.emergency;
+      case 'alert': return colors.emergency;
+      default: return colors.primary;
     }
   };
 
   const renderItem = ({ item }: { item: typeof notifications[0] }) => (
     <TouchableOpacity
-      style={[styles.card, item.seen && styles.cardSeen]}
+      style={[
+        styles.card, 
+        item.seen ? styles.cardSeen : styles.cardUnseen
+      ]}
       onPress={() => void handlePress(item)}
-      activeOpacity={0.7}
+      activeOpacity={0.8}
     >
       {!item.seen && <View style={styles.unseenDot} />}
       <View style={[styles.iconBg, { backgroundColor: getIconBg(item.type) }]}>
         <Ionicons name={getIcon(item.type) as any} size={22} color={getIconColor(item.type)} />
       </View>
       <View style={styles.content}>
-        <Text style={[styles.name, item.seen && styles.nameSeen]} numberOfLines={1}>{item.other_user_name}</Text>
-        <Text style={[styles.message, item.seen && styles.messageSeen]} numberOfLines={2}>{item.message}</Text>
+        <Text style={[styles.name, item.seen && styles.nameSeen]} numberOfLines={1}>
+          {item.other_user_name}
+        </Text>
+        <Text style={[styles.message, item.seen && styles.messageSeen]} numberOfLines={2}>
+          {item.message}
+        </Text>
         <Text style={styles.time}>
-          {item.timestamp ? new Date(item.timestamp).toLocaleString() : ''}
+          {item.timestamp ? new Date(item.timestamp).toLocaleDateString() + ' at ' + new Date(item.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textLight} />
+      <Ionicons name="chevron-forward" size={18} color={colors.primary} />
     </TouchableOpacity>
   );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={22} color={colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => void refreshNotifications()}>
-          <Ionicons name="refresh-outline" size={20} color={colors.white} />
-        </TouchableOpacity>
-      </View>
+      <AppHeader 
+        title="Notifications" 
+        onBack={() => navigation.goBack()} 
+        rightElement={
+          <TouchableOpacity 
+            style={styles.refreshBtn} 
+            onPress={() => void refreshNotifications()}
+            accessibilityLabel="Refresh Notifications"
+          >
+            <Ionicons name="refresh-outline" size={22} color={colors.white} />
+          </TouchableOpacity>
+        }
+      />
 
       {loading && notifications.length === 0 ? (
         <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
@@ -117,7 +127,14 @@ export function NotificationsScreen({ navigation }: any) {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.empty}>No notifications yet.</Text>}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Ionicons name="notifications-off-outline" size={48} color={colors.textLight} />
+              <Text style={styles.emptyText}>No notifications yet</Text>
+              <Text style={styles.emptySub}>All incoming call updates and perimeter alerts will appear here.</Text>
+            </View>
+          }
         />
       )}
     </SafeAreaView>
@@ -125,48 +142,74 @@ export function NotificationsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  safe: { flex: 1, backgroundColor: colors.background },
+  refreshBtn: {
+    padding: 8,
   },
-  headerBtn: {
-    width: 40, height: 40, borderRadius: 10,
-    backgroundColor: '#1E2A3A',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.white },
-  list: { padding: 16 },
+  list: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
   loader: { flex: 1, justifyContent: 'center' },
-  empty: { color: colors.textLight, textAlign: 'center', marginTop: 20 },
   card: {
     flexDirection: 'row',
-    backgroundColor: '#1E2A3A',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
-    marginBottom: 10,
+    marginBottom: 12,
     alignItems: 'center',
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.02,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  cardUnseen: {
+    backgroundColor: colors.cardLight, // Dominant Surface #B3CFE5
+    borderColor: colors.border,
   },
   cardSeen: {
-    opacity: 0.5,
+    backgroundColor: 'rgba(179, 207, 229, 0.35)', // Faded soft blue
+    borderColor: 'rgba(26, 61, 99, 0.25)',
+    opacity: 0.8,
   },
   unseenDot: {
-    width: 8, height: 8, borderRadius: 4,
-    backgroundColor: '#3B82F6',
-    position: 'absolute', left: 6, top: 14,
+    width: 8, 
+    height: 8, 
+    borderRadius: 4,
+    backgroundColor: colors.textLight, // Accent Blue #4A7FA7
+    position: 'absolute', 
+    left: 6, 
+    top: 14,
   },
   iconBg: {
-    width: 44, height: 44, borderRadius: 22,
-    alignItems: 'center', justifyContent: 'center',
+    width: 44, 
+    height: 44, 
+    borderRadius: 22,
+    alignItems: 'center', 
+    justifyContent: 'center',
     marginRight: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(26, 61, 99, 0.1)',
   },
   content: { flex: 1 },
-  name: { color: colors.white, fontSize: 15, fontWeight: '700' },
-  nameSeen: { fontWeight: '500', color: '#9CA3AF' },
-  message: { color: colors.textLight, fontSize: 13, marginTop: 2 },
-  messageSeen: { color: '#6B7280' },
-  time: { color: '#6B7280', fontSize: 11, marginTop: 4 },
+  name: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  nameSeen: { color: colors.textSecondary },
+  message: { color: colors.textPrimary, fontSize: 13, marginTop: 2, lineHeight: 17 },
+  messageSeen: { color: colors.textSecondary },
+  time: { color: colors.textSecondary, fontSize: 11, marginTop: 4, fontWeight: '500' },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 80,
+    gap: 12,
+  },
+  emptyText: { 
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  emptySub: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: 32,
+  },
 });

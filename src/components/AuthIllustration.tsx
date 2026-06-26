@@ -1,8 +1,8 @@
 import React from 'react';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
-const CREAM     = '#EAE0CF'; // Light Cream — skin, head, arms
-const SEC_BLUE  = '#4B5694'; // Secondary Blue — jacket/torso
+const CREAM = '#EAE0CF'; // Light Cream — skin, head, arms
+const SEC_BLUE = '#4B5694'; // Secondary Blue — jacket/torso
 const DEEP_BLUE = '#111844'; // Primary Deep Blue — outlines & details
 
 /**

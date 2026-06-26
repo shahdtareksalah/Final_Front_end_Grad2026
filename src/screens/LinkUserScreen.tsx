@@ -12,10 +12,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Input } from '../components/Input';
-import { Button } from '../components/Button';
 import { apiPost } from '../api/client';
 import { colors } from '../theme/colors';
+
+// Design System Components
+import { AppHeader } from '../components/AppHeader';
+import { AppInput } from '../components/AppInput';
+import { AppButton } from '../components/AppButton';
+import { DashboardCard } from '../components/DashboardCard';
 
 function getApiErrorMessage(data: unknown, fallback: string) {
   if (data && typeof data === 'object') {
@@ -40,7 +44,6 @@ export function LinkUserScreen({ navigation }: any) {
   const [loading, setLoading] = useState(false);
 
   const navigateToDashboard = () => {
-    // 💡 بنخليه يروح لـ ParentDashboard الاسم الأساسي بتاعك والـ Dashboard كـ Backup
     navigation.reset({
       index: 0,
       routes: [{ name: 'ParentDashboard' }],
@@ -56,7 +59,6 @@ export function LinkUserScreen({ navigation }: any) {
 
     setLoading(true);
     try {
-      // 💡 عدلنا الـ endpoint للصح بتاع الـ users متوافقاً مع الـ Context الجديد
       const { response, data } = await apiPost('/users/link/', {
         email: trimmedEmail,
       });
@@ -91,7 +93,8 @@ export function LinkUserScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <AppHeader title="Link User" onBack={() => navigation.goBack()} />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -102,34 +105,40 @@ export function LinkUserScreen({ navigation }: any) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.header}>
+            <View style={styles.headerArea}>
               <View style={styles.logo}>
                 <Ionicons name="people-outline" size={32} color={colors.white} />
               </View>
-              <Text style={styles.title}>Link User</Text>
+              <Text style={styles.title}>Connect Accounts</Text>
               <Text style={styles.subtitle}>
-                Add a user's registered email to connect location tracking.
+                Add a user's registered email address below to connect location tracking and manage safe zone alert boundaries.
               </Text>
             </View>
 
-            <View style={styles.card}>
-              <Input
-                label="User's Email"
+            <DashboardCard style={styles.card}>
+              <AppInput
+                label="User's Registered Email"
                 value={userEmail}
                 onChangeText={setUserEmail}
                 placeholder="example@mail.com"
                 keyboardType="email-address"
-                icon={<Ionicons name="mail-outline" size={20} color={colors.textPrimary} />}
+                icon="mail-outline"
               />
 
-              <Button title="Link" onPress={handleLinkUser} loading={loading} style={styles.linkButton} />
-              <Button
+              <AppButton 
+                title="Link Account" 
+                onPress={handleLinkUser} 
+                loading={loading} 
+                icon="link-outline"
+                style={styles.linkButton} 
+              />
+              <AppButton
                 title="Skip for now"
                 onPress={navigateToDashboard}
                 variant="outline"
                 disabled={loading}
               />
-            </View>
+            </DashboardCard>
           </ScrollView>
         </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
@@ -142,28 +151,28 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
     paddingTop: 24,
     paddingBottom: 40,
   },
-  header: {
+  headerArea: {
     alignItems: 'center',
     marginBottom: 24,
+    paddingHorizontal: 24,
   },
   logo: {
-    width: 56,
-    height: 56,
+    width: 60,
+    height: 60,
     borderRadius: 16,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   title: {
     fontSize: 24,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
@@ -172,17 +181,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   card: {
-    backgroundColor: colors.white,
-    borderRadius: 24,
-    padding: 18,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    padding: 20,
+    marginHorizontal: 20,
   },
   linkButton: {
-    marginTop: 4,
+    marginTop: 8,
     marginBottom: 12,
   },
 });

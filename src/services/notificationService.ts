@@ -442,45 +442,45 @@ export async function syncPushTokenToBackend(): Promise<PushTokenSyncResult> {
   }
   isSyncingPushToken = true;
   try {
-  const { access } = await getStoredTokens();
-  if (!access) {
-    return { success: false, token: null, message: 'Not logged in — save access token before syncing push token.' };
-  }
+    const { access } = await getStoredTokens();
+    if (!access) {
+      return { success: false, token: null, message: 'Not logged in — save access token before syncing push token.' };
+    }
 
-  // Use Expo push token — backend sends via Expo Push API (not firebase_admin directly)
-  const registration = await registerForPushNotifications();
-  const pushToken = registration.token;
-  if (!pushToken) {
-    return {
-      success: false,
-      token: null,
-      message:
-        registration.error ||
-        'Could not get Expo push token. Allow notifications and use a dev build (not Expo Go).',
-    };
-  }
+    // Use Expo push token — backend sends via Expo Push API (not firebase_admin directly)
+    const registration = await registerForPushNotifications();
+    const pushToken = registration.token;
+    if (!pushToken) {
+      return {
+        success: false,
+        token: null,
+        message:
+          registration.error ||
+          'Could not get Expo push token. Allow notifications and use a dev build (not Expo Go).',
+      };
+    }
 
-  if (pushToken === lastSyncedToken) {
+    if (pushToken === lastSyncedToken) {
+      return { success: true, token: pushToken };
+    }
+
+    // Set this immediately to prevent concurrent calls bypassing the check
+    lastSyncedToken = pushToken;
+
+    const { response, data } = await apiPost('/users/fcm-token/', { fcm_token: pushToken });
+    if (!response.ok) {
+      // Revert if it failed so we can try again later
+      lastSyncedToken = null;
+      const message = extractApiErrorMessage(data, response.status);
+      console.warn('[Push] POST /users/fcm-token/ failed', response.status, data);
+      return { success: false, token: pushToken, message };
+    }
+
+    if (__DEV__) {
+      console.log('[Push] Saved fcm_token:', pushToken);
+    }
+
     return { success: true, token: pushToken };
-  }
-
-  // Set this immediately to prevent concurrent calls bypassing the check
-  lastSyncedToken = pushToken;
-
-  const { response, data } = await apiPost('/users/fcm-token/', { fcm_token: pushToken });
-  if (!response.ok) {
-    // Revert if it failed so we can try again later
-    lastSyncedToken = null;
-    const message = extractApiErrorMessage(data, response.status);
-    console.warn('[Push] POST /users/fcm-token/ failed', response.status, data);
-    return { success: false, token: pushToken, message };
-  }
-
-  if (__DEV__) {
-    console.log('[Push] Saved fcm_token:', pushToken);
-  }
-
-  return { success: true, token: pushToken };
   } finally {
     isSyncingPushToken = false;
   }
@@ -529,7 +529,7 @@ export function addIncomingCallListeners(onIncomingCall: (payload: IncomingCallP
     .then((response) => {
       if (!response) return;
       handleNotification(response.notification.request.content.data);
-      
+
       // ✅ ده التعديل الصح: بنمسح الإشعار المفتوح باستخدام الـ identifier الحقيقي بتاعه
       void Notifications.dismissNotificationAsync(response.notification.request.identifier);
     })

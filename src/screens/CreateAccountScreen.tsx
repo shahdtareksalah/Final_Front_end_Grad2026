@@ -249,7 +249,7 @@ export function CreateAccountScreen({ navigation, route }: any) {
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            
+
             {/* القالب الجمالي بتاعك الأصلي */}
             <View style={styles.header}>
               <Text style={styles.logoText}>trusty.</Text>

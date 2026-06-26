@@ -8,12 +8,13 @@ import {
   TextInput,
   ActivityIndicator,
   FlatList,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
-import { Button } from '../components/Button';
+import { AppButton } from '../components/AppButton';
+import { DashboardCard } from '../components/DashboardCard';
+import { AppHeader } from '../components/AppHeader';
 import { useVoice } from '../hooks/useVoice';
 import { useRealTimeAlerts, AlertLogItem } from '../context/RealTimeAlertsContext';
 import { ttsService } from '../utils/tts';
@@ -31,53 +32,40 @@ export function RealTimeAIScreen({ navigation }: any) {
     clearState: clearVoiceState,
   } = useVoice();
 
-  // Local state for TTS testing
   const [customText, setCustomText] = useState('');
   const [isSendingCommand, setIsSendingCommand] = useState(false);
   const [commandResponse, setCommandResponse] = useState('');
 
-  // Auto-send recognized text to backend API when voice recording stops
   const prevIsListening = useRef(isListening);
 
   useEffect(() => {
-    // If we just finished listening and have recognized text, send it!
     if (prevIsListening.current && !isListening && recognizedText.trim()) {
       handleSendVoiceCommand(recognizedText.trim());
     }
     prevIsListening.current = isListening;
   }, [isListening, recognizedText]);
 
-  /**
-   * Post recognized text voice command to the backend API.
-   */
   const handleSendVoiceCommand = async (text: string) => {
     if (!text.trim()) return;
     
     setIsSendingCommand(true);
     setCommandResponse('');
-    console.log('[RealTimeAIScreen] Sending voice command to API:', text);
 
     try {
-      // POST the recognized voice transcript to /ai/command/ endpoint
       const { response, data } = await apiPost('/ai/command/', { text }, false);
       
       if (response.ok) {
-        console.log('[RealTimeAIScreen] Command POST successful:', data);
         const serverMsg =
           data && typeof data === 'object' && 'message' in data
             ? String(data.message)
             : 'Command received successfully!';
         
         setCommandResponse(serverMsg);
-        // Automatically speak back the backend reply
         ttsService.speak(serverMsg);
       } else {
-        console.warn(`[RealTimeAIScreen] API error status: ${response.status}`);
         setCommandResponse(`Error: Server responded with code ${response.status}`);
       }
     } catch (err) {
-      console.error('[RealTimeAIScreen] Failed to post voice text:', err);
-      // Fallback response for offline demonstration
       const demoResponse = `Processed command: "${text}" (Demo mode)`;
       setCommandResponse(demoResponse);
       ttsService.speak(demoResponse);
@@ -86,9 +74,6 @@ export function RealTimeAIScreen({ navigation }: any) {
     }
   };
 
-  /**
-   * Speak input custom text and test queue protection
-   */
   const handleCustomSpeak = () => {
     if (customText.trim()) {
       ttsService.speak(customText.trim());
@@ -96,38 +81,34 @@ export function RealTimeAIScreen({ navigation }: any) {
     }
   };
 
-  /**
-   * Test speech queuing with rapid inputs
-   */
   const handleTriggerQueueTest = () => {
     ttsService.speak('First alert: Car approaching from your right.');
     ttsService.speak('Second alert: Incoming call from doctor.');
     ttsService.speak('Third alert: Safe zone limits exceeded.');
   };
 
-  /**
-   * Toggle listening state
-   */
   const handleToggleListening = () => {
     if (isListening) {
       stopListening();
     } else {
       clearVoiceState();
       setCommandResponse('');
-      startListening('en-US'); // Set locale to English
+      startListening('en-US');
     }
   };
 
-  // Render a single alert history log card
   const renderAlertItem = ({ item }: { item: AlertLogItem }) => {
-    const isCritical = item.type === 'critical' || item.message.toLowerCase().includes('car') || item.message.toLowerCase().includes('approaching') || item.message.toLowerCase().includes('danger');
-    const badgeColor = isCritical ? colors.error : colors.info;
+    const isCritical = item.type === 'critical' || 
+                       item.message.toLowerCase().includes('car') || 
+                       item.message.toLowerCase().includes('approaching') || 
+                       item.message.toLowerCase().includes('danger');
+    const badgeColor = isCritical ? colors.emergency : colors.info;
 
     return (
-      <View style={styles.alertCard}>
+      <View style={[styles.alertCard, isCritical && styles.alertCardCritical]}>
         <View style={styles.alertCardHeader}>
           <View style={[styles.alertDot, { backgroundColor: badgeColor }]} />
-          <Text style={[styles.alertTypeText, { color: badgeColor }]}>
+          <Text style={[styles.alertTypeText, { color: isCritical ? colors.emergency : colors.textPrimary }]}>
             {item.type ? item.type.toUpperCase() : 'ALERT'}
           </Text>
           <Text style={styles.alertTime}>
@@ -139,53 +120,49 @@ export function RealTimeAIScreen({ navigation }: any) {
     );
   };
 
-  // Determine connection status configurations
   const statusConfig = {
     connected: { label: 'CONNECTED', color: colors.success, icon: 'checkmark-circle' },
     connecting: { label: 'CONNECTING...', color: colors.warning, icon: 'sync' },
-    disconnected: { label: 'OFFLINE', color: colors.error, icon: 'close-circle' },
+    disconnected: { label: 'OFFLINE', color: colors.emergency, icon: 'close-circle' },
   }[status];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Header Area */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" color={colors.white} size={24} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Real-Time AI Assistant</Text>
-      </View>
+      <AppHeader title="AI Assist Terminal" onBack={() => navigation.goBack()} />
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.scrollContent} 
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         {/* Connection Status Section */}
-        <View style={styles.card}>
+        <DashboardCard>
           <View style={styles.statusRow}>
-            <Text style={styles.cardLabel}>WebSocket Server Link</Text>
-            <View style={[styles.statusBadge, { backgroundColor: statusConfig.color + '20' }]}>
+            <Text style={styles.cardLabel}>Real-Time WebSocket Link</Text>
+            <View style={[styles.statusBadge, { backgroundColor: statusConfig.color + '15' }]}>
               {status === 'connecting' ? (
-                <ActivityIndicator size="small" color={statusConfig.color} style={{ marginRight: 6 }} />
+                <ActivityIndicator size="small" color={statusConfig.color} style={{ marginRight: 4 }} />
               ) : (
-                <Ionicons name={statusConfig.icon as any} size={16} color={statusConfig.color} style={{ marginRight: 6 }} />
+                <Ionicons name={statusConfig.icon as any} size={15} color={statusConfig.color} style={{ marginRight: 4 }} />
               )}
               <Text style={[styles.statusBadgeText, { color: statusConfig.color }]}>{statusConfig.label}</Text>
             </View>
           </View>
           <Text style={styles.cardDesc}>
-            SmartAid maintains a persistent background socket link with the AI backend to stream critical safety logs.
+            SmartAid maintains a persistent socket to stream critical alerts and safety events from the sensor backend.
           </Text>
           {status === 'disconnected' && (
-            <Button title="Reconnect Now" variant="outline" onPress={reconnect} style={styles.reconnectBtn} />
+            <AppButton title="Reconnect Now" variant="outline" onPress={reconnect} style={styles.actionBtn} />
           )}
-        </View>
+        </DashboardCard>
 
         {/* Voice Command Section */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Speech Recognition</Text>
+        <DashboardCard title="Speech Command Console">
           <Text style={styles.cardDesc}>
-            Hold or tap the mic button to speak a command. The app will convert speech to text and submit it to the server.
+            Press the mic button to speak a command. The app will capture audio, process it, and request action from the backend.
           </Text>
 
-          {/* Voice Command Control Console */}
           <View style={styles.voiceConsole}>
             <TouchableOpacity
               style={[
@@ -195,118 +172,109 @@ export function RealTimeAIScreen({ navigation }: any) {
               onPress={handleToggleListening}
               activeOpacity={0.8}
             >
-              {isListening ? (
-                <Ionicons name="mic" size={42} color={colors.white} />
-              ) : (
-                <Ionicons name="mic-outline" size={42} color={colors.white} />
-              )}
+              <Ionicons name={isListening ? "mic" : "mic-outline"} size={42} color={colors.white} />
             </TouchableOpacity>
 
-            <Text style={[styles.listeningStateText, isListening && { color: colors.error }]}>
-              {isListening ? 'LISTENING LIVE...' : voiceState === 'recognizing' ? 'TRANSCRIBING...' : 'Tap Mic to Start'}
+            <Text style={[styles.listeningStateText, isListening && { color: colors.emergency }]}>
+              {isListening ? 'LISTENING LIVE...' : voiceState === 'recognizing' ? 'TRANSCRIBING...' : 'Tap Mic to Start Voice Command'}
             </Text>
           </View>
 
-          {/* Live Transcript Display */}
           {!!recognizedText && (
             <View style={styles.transcriptBox}>
-              <Text style={styles.transcriptLabel}>Transcript Output:</Text>
-              <Text style={styles.transcriptText}>{recognizedText}</Text>
+              <Text style={styles.boxLabel}>Live Audio Transcript Output:</Text>
+              <Text style={styles.transcriptText}>"{recognizedText}"</Text>
             </View>
           )}
 
-          {/* Voice Error Display */}
           {!!voiceError && (
             <View style={styles.errorBox}>
-              <Ionicons name="alert-circle-outline" size={18} color={colors.error} />
+              <Ionicons name="alert-circle-outline" size={18} color={colors.emergency} />
               <Text style={styles.errorText}>{voiceError}</Text>
             </View>
           )}
 
-          {/* API Response Display */}
           {isSendingCommand && (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={colors.primary} size="small" />
-              <Text style={styles.loadingText}>Submitting command to server...</Text>
+              <Text style={styles.loadingText}>Submitting to server...</Text>
             </View>
           )}
 
           {!!commandResponse && (
             <View style={styles.responseBox}>
-              <Text style={styles.responseLabel}>AI Response:</Text>
+              <Text style={styles.boxLabel}>AI Audio Response:</Text>
               <Text style={styles.responseText}>{commandResponse}</Text>
             </View>
           )}
-        </View>
+        </DashboardCard>
 
         {/* Text-To-Speech Sandbox */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Text-To-Speech (TTS) Sandbox</Text>
+        <DashboardCard title="Text-To-Speech Narrator Sandbox">
           <Text style={styles.cardDesc}>
-            Verify Text-To-Speech capabilities and test queue overlap protection (which plays multiple commands sequentially).
+            Test speech synthesis audio output and overlapping narration queue controls.
           </Text>
 
           <View style={styles.ttsInputContainer}>
             <TextInput
               style={styles.textInput}
-              placeholder="Type custom message to narrate..."
+              placeholder="Type message to speak aloud..."
               placeholderTextColor={colors.textSecondary}
               value={customText}
               onChangeText={setCustomText}
             />
-            <TouchableOpacity style={styles.sendIconBtn} onPress={handleCustomSpeak}>
-              <Ionicons name="volume-high" size={24} color={colors.white} />
+            <TouchableOpacity style={styles.sendIconBtn} onPress={handleCustomSpeak} accessibilityLabel="Speak text">
+              <Ionicons name="volume-high" size={22} color={colors.white} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.ttsActionsRow}>
-            <Button
+            <AppButton
               title="Test Overlap Queue"
               variant="outline"
               onPress={handleTriggerQueueTest}
               style={{ flex: 1 }}
             />
-            <Button
-              title="Mute Audio"
+            <AppButton
+              title="Stop Narration"
               variant="danger"
               onPress={() => ttsService.stop()}
               style={{ flex: 1 }}
             />
           </View>
-        </View>
+        </DashboardCard>
 
         {/* WebSocket Alerts Simulation Section */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Simulate Incoming Socket Alerts</Text>
+        <DashboardCard title="Simulate Socket Safety Alerts">
           <Text style={styles.cardDesc}>
-            Since the backend websocket might be offline during offline testing, dispatch local alerts that run the exact same alert pipeline.
+            Trigger test alert events to verify live warning audio narration and display.
           </Text>
 
           <View style={styles.simulationGrid}>
             <TouchableOpacity
-              style={[styles.simButton, { borderColor: colors.error }]}
+              style={[styles.simButton, { borderColor: colors.emergency, backgroundColor: '#FFF5F5' }]}
               onPress={() => simulateAlert('Danger! Car approaching rapidly from your left side.')}
             >
-              <Ionicons name="car-outline" size={20} color={colors.error} />
-              <Text style={[styles.simButtonText, { color: colors.error }]}>Approaching Car</Text>
+              <Ionicons name="car" size={18} color={colors.emergency} />
+              <Text style={[styles.simButtonText, { color: colors.emergency }]}>Approaching Car</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.simButton, { borderColor: colors.warning }]}
+              style={[styles.simButton, { borderColor: colors.primary, backgroundColor: '#FFFFFF' }]}
               onPress={() => simulateAlert('Alert: Safe zone boundary breached. Dependent exited school area.')}
             >
-              <Ionicons name="exit-outline" size={20} color={colors.warning} />
-              <Text style={[styles.simButtonText, { color: colors.warning }]}>Safezone Breach</Text>
+              <Ionicons name="exit-outline" size={18} color={colors.primary} />
+              <Text style={[styles.simButtonText, { color: colors.primary }]}>Zone Breach</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </DashboardCard>
 
         {/* Active WebSocket Alert Feed */}
-        <View style={[styles.card, { flex: 1, marginBottom: 0 }]}>
+        <DashboardCard>
           <View style={styles.alertFeedHeader}>
-            <Text style={styles.cardTitle}>Real-Time Alert Stream</Text>
+            <Text style={styles.cardLabel}>Real-Time Feed Log</Text>
             {alerts.length > 0 && (
-              <TouchableOpacity onPress={clearAlerts}>
+              <TouchableOpacity onPress={clearAlerts} accessibilityLabel="Clear logs">
                 <Text style={styles.clearBtnText}>Clear Logs</Text>
               </TouchableOpacity>
             )}
@@ -314,72 +282,38 @@ export function RealTimeAIScreen({ navigation }: any) {
 
           {alerts.length === 0 ? (
             <View style={styles.emptyFeed}>
-              <Ionicons name="radio-outline" size={48} color={colors.textLight} />
-              <Text style={styles.emptyFeedText}>No real-time alerts received yet.</Text>
-              <Text style={styles.emptyFeedSubtext}>Simulate alerts above to test.</Text>
+              <Ionicons name="radio-outline" size={36} color={colors.textSecondary} />
+              <Text style={styles.emptyFeedText}>Waiting for real-time safety logs...</Text>
+              <Text style={styles.emptyFeedSubtext}>Use simulation buttons above to preview feed.</Text>
             </View>
           ) : (
             <FlatList
               data={alerts}
               renderItem={renderAlertItem}
               keyExtractor={(item) => item.id}
-              scrollEnabled={false} // Nesting inside ScrollView
+              scrollEnabled={false}
               style={styles.alertList}
             />
           )}
-        </View>
+        </DashboardCard>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.backgroundDark },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardDark,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.cardDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: { color: colors.white, fontSize: 20, fontWeight: '700' },
+  safe: { flex: 1, backgroundColor: colors.background },
   container: { flex: 1 },
-  scrollContent: { padding: 16, gap: 16, paddingBottom: 40 },
-  card: {
-    backgroundColor: colors.cardDark,
-    borderRadius: 16,
-    padding: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: colors.white,
-    marginBottom: 6,
-  },
+  scrollContent: { paddingBottom: 40 },
   cardLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.white,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
   },
   cardDesc: {
-    fontSize: 14,
-    color: colors.textLight,
-    lineHeight: 20,
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
     marginBottom: 12,
   },
   statusRow: {
@@ -391,105 +325,105 @@ const styles = StyleSheet.create({
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   statusBadgeText: {
-    fontSize: 12,
-    fontWeight: 'bold',
+    fontSize: 11,
+    fontWeight: '800',
   },
-  reconnectBtn: {
-    marginTop: 8,
-    paddingVertical: 10,
+  actionBtn: {
+    marginTop: 4,
+    borderRadius: 10,
   },
   voiceConsole: {
     alignItems: 'center',
-    paddingVertical: 20,
-    gap: 12,
+    paddingVertical: 12,
+    gap: 10,
   },
   micButton: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 5,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 3,
   },
   micButtonActive: {
-    backgroundColor: colors.error,
-    transform: [{ scale: 1.05 }],
+    backgroundColor: colors.emergency,
   },
   listeningStateText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: colors.textLight,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
   },
   transcriptBox: {
-    backgroundColor: '#0F1824',
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
     padding: 12,
     marginTop: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  transcriptLabel: {
-    fontSize: 12,
+  boxLabel: {
+    fontSize: 10,
     color: colors.textSecondary,
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 4,
   },
   transcriptText: {
-    fontSize: 16,
-    color: colors.white,
-    lineHeight: 22,
+    fontSize: 14,
+    color: colors.textPrimary,
+    fontWeight: '700',
+    lineHeight: 20,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#EF444420',
+    gap: 6,
+    backgroundColor: '#FFF0F0',
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 8,
     marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
   },
   errorText: {
-    fontSize: 13,
-    color: colors.error,
+    fontSize: 12,
+    color: colors.emergency,
     flex: 1,
+    fontWeight: '600',
   },
   loadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
+    gap: 6,
+    marginTop: 10,
     justifyContent: 'center',
   },
   loadingText: {
-    fontSize: 13,
-    color: colors.textLight,
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   responseBox: {
-    backgroundColor: '#1E2D4A',
-    borderColor: '#3B82F640',
+    backgroundColor: '#FFFFFF',
+    borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 10,
     padding: 12,
-    marginTop: 12,
-  },
-  responseLabel: {
-    fontSize: 12,
-    color: colors.info,
-    fontWeight: '600',
-    marginBottom: 4,
+    marginTop: 10,
   },
   responseText: {
-    fontSize: 16,
-    color: colors.white,
-    lineHeight: 22,
-    fontWeight: '500',
+    fontSize: 14,
+    color: colors.textPrimary,
+    fontWeight: '700',
+    lineHeight: 20,
   },
   ttsInputContainer: {
     flexDirection: 'row',
@@ -498,18 +432,21 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    height: 48,
-    backgroundColor: '#0F1824',
-    color: colors.white,
+    height: 44,
+    backgroundColor: '#FFFFFF',
+    color: colors.textPrimary,
+    borderColor: colors.border,
+    borderWidth: 1,
     borderRadius: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     fontSize: 14,
+    fontWeight: '600',
   },
   sendIconBtn: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: 10,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.info,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -532,48 +469,55 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   simButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   alertFeedHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   clearBtnText: {
     color: colors.textLight,
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '700',
   },
   emptyFeed: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 8,
+    paddingVertical: 32,
+    gap: 6,
   },
   emptyFeedText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
   },
   emptyFeedSubtext: {
-    fontSize: 13,
-    color: colors.textLight,
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
   },
   alertList: {
     marginTop: 4,
   },
   alertCard: {
-    backgroundColor: '#0F1824',
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
     padding: 12,
-    marginBottom: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  alertCardCritical: {
+    backgroundColor: '#FFF5F5',
+    borderColor: '#FFCDD2',
   },
   alertCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   alertDot: {
     width: 8,
@@ -582,17 +526,19 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   alertTypeText: {
-    fontSize: 11,
-    fontWeight: 'bold',
+    fontSize: 10,
+    fontWeight: '800',
     flex: 1,
   },
   alertTime: {
-    fontSize: 11,
-    color: colors.textLight,
+    fontSize: 10,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   alertMessage: {
-    fontSize: 14,
-    color: colors.white,
-    lineHeight: 20,
+    fontSize: 13,
+    color: colors.textPrimary,
+    fontWeight: '600',
+    lineHeight: 18,
   },
 });

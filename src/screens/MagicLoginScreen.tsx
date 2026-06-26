@@ -1,16 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useContext } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { magicLogin, saveTokens } from '../api/client';
+import { magicLogin, saveTokens, apiGet } from '../api/client';
 import { setCurrentUserId } from '../context/CallContext';
 import { colors } from '../theme/colors';
+import { AuthContext } from '../context/AuthContext';
 
 type Status = 'loading' | 'success' | 'error' | 'expired';
 
 export function MagicLoginScreen({ navigation, route }: any) {
+  const auth = useContext(AuthContext);
   const token = route?.params?.token as string | undefined;
   const [status, setStatus] = useState<Status>('loading');
   const [message, setMessage] = useState('Logging you in...');
@@ -29,17 +31,38 @@ export function MagicLoginScreen({ navigation, route }: any) {
       if (cancelled) return;
       if (response?.ok && data?.access) {
         await saveTokens({ access: data.access, refresh: data.refresh });
-        const userData = data as { user?: { id?: string; [key: string]: unknown } };
+        const userData = data as { user?: { id?: string; role?: string; [key: string]: unknown } };
+        let userRole = '';
         if (userData?.user) {
           await AsyncStorage.setItem('user_profile', JSON.stringify(userData.user));
           if (typeof userData.user.id === 'string') {
             setCurrentUserId(userData.user.id);
           }
+          if (typeof userData.user.role === 'string') {
+            userRole = userData.user.role;
+          }
         }
+
+        try {
+          const { response: meRes, data: meData } = await apiGet('/users/me/');
+          if (meRes.ok && meData) {
+            auth.setUser(meData as any);
+            userRole = (meData as any).role || userRole;
+          }
+        } catch (err) {
+          console.warn('Failed to fetch user profile in magic login', err);
+        }
+
         setStatus('success');
         setMessage('Logged in successfully!');
         setTimeout(() => {
-          if (!cancelled) navigation.replace('Home');
+          if (!cancelled) {
+            if (userRole === 'visually_impaired') {
+              navigation.replace('CameraAssistance');
+            } else {
+              navigation.replace('Home');
+            }
+          }
         }, 800);
       } else if (data?.code === 'token_expired') {
         setStatus('expired');
@@ -81,8 +104,8 @@ export function MagicLoginScreen({ navigation, route }: any) {
           <Ionicons name={iconName} size={72} color={iconColor} style={{ marginBottom: 16 }} />
           <Text style={styles.title}>
             {status === 'success' ? 'Welcome!' :
-             status === 'expired' ? 'Link Expired' :
-             'Login Failed'}
+              status === 'expired' ? 'Link Expired' :
+                'Login Failed'}
           </Text>
           <Text style={styles.message}>{message}</Text>
 
