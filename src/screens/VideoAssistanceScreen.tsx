@@ -4,6 +4,8 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  TouchableWithoutFeedback,
+  Pressable,
   ActivityIndicator,
   Animated,
   Platform,
@@ -104,8 +106,13 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   const [commDescription, setCommDescription] = useState('');
   const [commLoading, setCommLoading] = useState(false);
   const isCommunicatingRef = useRef(false);
+  const [isListenRecording, setIsListenRecording] = useState(false);
+  const isListenRecordingRef = useRef(false);
+  const lastSpeechResultRef = useRef('');
+  const listenTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const restartVoiceRef = useRef<(() => void) | null>(null);
+  const tapCountRef = useRef(0);
+  const tapTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Nearest object state
   const [isNearest, setIsNearest] = useState(false);
@@ -217,6 +224,103 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     })();
   }, []);
 
+  const shouldBlock = useCallback(() => {
+    return (
+      isAskingRef.current ||
+      isCommunicatingRef.current ||
+      isNearestRef.current ||
+      isCardsRef.current ||
+      isProductsRef.current ||
+      isMoneyRef.current ||
+      isLightRef.current ||
+      isListenRecordingRef.current
+    );
+  }, []);
+
+  const startListenRecording = useCallback(async () => {
+    if (shouldBlock()) return;
+    if (isListenRecordingRef.current) return;
+
+    Speech.stop();
+    lastSpeechResultRef.current = '';
+    isListenRecordingRef.current = true;
+    setIsListenRecording(true);
+
+    speakText('Listening');
+
+    try {
+      await Voice.start('en-US');
+    } catch (err) {
+      console.warn('Voice start failed', err);
+    }
+
+    if (listenTimeoutRef.current) {
+      clearTimeout(listenTimeoutRef.current);
+    }
+    listenTimeoutRef.current = setTimeout(() => {
+      stopListenRecording();
+    }, 10000);
+  }, [shouldBlock]);
+
+  const stopListenRecording = useCallback(async () => {
+    if (!isListenRecordingRef.current) return;
+
+    if (listenTimeoutRef.current) {
+      clearTimeout(listenTimeoutRef.current);
+      listenTimeoutRef.current = null;
+    }
+
+    isListenRecordingRef.current = false;
+    setIsListenRecording(false);
+
+    try {
+      await Voice.stop();
+    } catch (err) {
+      console.warn('Voice stop failed', err);
+    }
+
+    setTimeout(() => {
+      const recognizedText = lastSpeechResultRef.current.trim().toLowerCase();
+      console.log('[Voice Debug] Recognized Speech:', recognizedText);
+      if (recognizedText) {
+        if (recognizedText.includes('start') && startAssistanceRef.current) {
+          console.log('[Voice Debug] Matched Command: start. Executing startAssistanceRef.');
+          startAssistanceRef.current();
+        } else if (recognizedText.includes('ask') && askRef.current) {
+          console.log('[Voice Debug] Matched Command: ask. Executing askRef.');
+          askRef.current();
+        } else if (recognizedText.includes('who') && commRef.current) {
+          console.log('[Voice Debug] Matched Command: who. Executing commRef.');
+          commRef.current();
+        } else if ((recognizedText.includes('near') || recognizedText.includes('closest')) && nearestRef.current) {
+          console.log('[Voice Debug] Matched Command: nearest. Executing nearestRef.');
+          nearestRef.current();
+        } else if (recognizedText.includes('cards') && cardsRef.current) {
+          console.log('[Voice Debug] Matched Command: cards. Executing cardsRef.');
+          cardsRef.current();
+        } else if (recognizedText.includes('product') && productsRef.current) {
+          console.log('[Voice Debug] Matched Command: products. Executing productsRef.');
+          productsRef.current();
+        } else if (recognizedText.includes('money') && moneyRef.current) {
+          console.log('[Voice Debug] Matched Command: money. Executing moneyRef.');
+          moneyRef.current();
+        } else if ((recognizedText.includes('light') || recognizedText.includes('traffic')) && lightRef.current) {
+          console.log('[Voice Debug] Matched Command: light. Executing lightRef.');
+          lightRef.current();
+        } else if ((recognizedText.includes('scan') || recognizedText.includes('scanner') || recognizedText.includes('ocr')) && scanRef.current) {
+          console.log('[Voice Debug] Matched Command: scan. Executing scanRef.');
+          scanRef.current();
+        } else if ((recognizedText.includes('log out') || recognizedText.includes('logout')) && logoutRef.current) {
+          console.log('[Voice Debug] Matched Command: logout. Executing logoutRef.');
+          logoutRef.current();
+        } else {
+          console.log('[Voice Debug] Command not recognized.');
+          speakText('Command not recognized');
+        }
+      }
+    }, 300);
+  }, []);
+
   const stopAssistance = useCallback(() => {
     isActiveRef.current = false;
     setIsAssistanceActive(false);
@@ -248,7 +352,6 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
     Speech.stop();
     setConnectionStatus('idle');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, [lightStop]);
 
   const captureWithLiveCamera = useCallback(async (quality = 0.8) => {
@@ -259,6 +362,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   }, []);
 
   const handleAsk = useCallback(() => {
+    if (shouldBlock()) return;
     if (askSoundRef.current) {
       askSoundRef.current.unloadAsync();
     }
@@ -271,7 +375,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setAskAudioBase64(null);
     speakText('Asking question');
     setTimeout(() => captureAndAsk(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   askRef.current = handleAsk;
 
@@ -322,6 +426,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   }, [askLoading, captureWithLiveCamera, startProcessMusic, stopProcessMusic]);
 
   const handleCommunicate = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     isCommunicatingRef.current = true;
@@ -330,7 +435,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setCommDescription('');
     speakText('Detecting people');
     setTimeout(() => captureAndCommunicate(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   commRef.current = handleCommunicate;
 
@@ -367,7 +472,6 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     isCommunicatingRef.current = false;
     setIsCommunicating(false);
     setCommDescription('');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   const dismissAsk = useCallback(() => {
@@ -379,11 +483,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setIsAsking(false);
     setAskDescription('');
     setAskAudioBase64(null);
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   // --- Nearest ---
   const handleNearest = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
@@ -392,7 +496,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setNearestDescription('');
     speakText('Detecting nearest object');
     setTimeout(() => captureAndNearest(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   const captureAndNearest = useCallback(async () => {
     if (nearestLoading) return;
@@ -421,11 +525,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     isNearestRef.current = false;
     setIsNearest(false);
     setNearestDescription('');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   // --- Cards ---
   const handleCards = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
@@ -434,7 +538,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setCardsDescription('');
     speakText('Detecting cards');
     setTimeout(() => captureAndCards(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   const captureAndCards = useCallback(async () => {
     if (cardsLoading) return;
@@ -463,11 +567,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     isCardsRef.current = false;
     setIsCards(false);
     setCardsDescription('');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   // --- Products ---
   const handleProducts = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
@@ -476,7 +580,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setProductsDescription('');
     speakText('Detecting products');
     setTimeout(() => captureAndProducts(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   const captureAndProducts = useCallback(async () => {
     if (productsLoading) return;
@@ -505,11 +609,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     isProductsRef.current = false;
     setIsProducts(false);
     setProductsDescription('');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   // --- Money ---
   const handleMoney = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
@@ -518,7 +622,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     setMoneyDescription('');
     speakText('Detecting money');
     setTimeout(() => captureAndMoney(), 500);
-  }, []);
+  }, [shouldBlock]);
 
   const captureAndMoney = useCallback(async () => {
     if (moneyLoading) return;
@@ -547,7 +651,6 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     isMoneyRef.current = false;
     setIsMoney(false);
     setMoneyDescription('');
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, []);
 
   nearestRef.current = handleNearest;
@@ -557,6 +660,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
   // --- Light (sensor + frequency sound) ---
   const handleLight = useCallback(() => {
+    if (shouldBlock()) return;
     Voice.stop().catch(() => { });
     isVoiceListeningRef.current = false;
     setIsListening(false);
@@ -568,7 +672,7 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       Speech.speak('Light monitoring started');
       lightStart();
     }
-  }, [lightStart, lightAvailable]);
+  }, [lightStart, lightAvailable, shouldBlock]);
 
   lightRef.current = handleLight;
 
@@ -576,8 +680,46 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     lightStop();
     isLightRef.current = false;
     setIsLight(false);
-    setTimeout(() => restartVoiceRef.current?.(), 300);
   }, [lightStop]);
+
+  const handleScreenTap = useCallback(() => {
+    tapCountRef.current += 1;
+
+    if (tapCountRef.current === 3) {
+      if (tapTimeoutRef.current) {
+        clearTimeout(tapTimeoutRef.current);
+        tapTimeoutRef.current = null;
+      }
+      tapCountRef.current = 0;
+
+      // Dismiss any active feature
+      dismissAsk();
+      dismissCommunicate();
+      dismissNearest();
+      dismissCards();
+      dismissProducts();
+      dismissMoney();
+      dismissLight();
+      return;
+    }
+
+    if (tapTimeoutRef.current) {
+      clearTimeout(tapTimeoutRef.current);
+    }
+
+    tapTimeoutRef.current = setTimeout(() => {
+      tapCountRef.current = 0;
+      tapTimeoutRef.current = null;
+    }, 1500);
+  }, [
+    dismissAsk,
+    dismissCommunicate,
+    dismissNearest,
+    dismissCards,
+    dismissProducts,
+    dismissMoney,
+    dismissLight,
+  ]);
 
   const handleScan = useCallback(() => {
     stopAssistance();
@@ -827,30 +969,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     useCallback(() => {
       let isFocused = true;
 
-      const shouldBlock = () => (isActiveRef.current && !isVerifyingRef.current) || isAskingRef.current || isCommunicatingRef.current || isNearestRef.current || isCardsRef.current || isProductsRef.current || isMoneyRef.current || isLightRef.current;
-
-      restartVoiceRef.current = () => {
-        if (shouldBlock() || isVoiceListeningRef.current) return;
-        isVoiceListeningRef.current = true;
-        setIsListening(true);
-        Voice.start('en-US').catch(() => {
-          isVoiceListeningRef.current = false;
-          setIsListening(false);
-        });
-      };
-
-      const startListening = async () => {
-        if (!isFocused || shouldBlock() || isVoiceListeningRef.current) return;
-        isVoiceListeningRef.current = true;
-        setIsListening(true);
-        try { await Voice.start('en-US'); } catch {
-          isVoiceListeningRef.current = false;
-          setIsListening(false);
-        }
-      };
-
       const onSpeechResults = (e: SpeechResultsEvent) => {
-        if (!isFocused || shouldBlock()) return;
+        if (!isFocused) return;
         const text = (e.value || []).join(' ').trim().toLowerCase();
 
         if (isVerifyingRef.current) {
@@ -860,55 +980,21 @@ export function VideoAssistanceScreen({ navigation }: Props) {
           return;
         }
 
-        if (text.includes('start') && startAssistanceRef.current) {
-          startAssistanceRef.current();
-        } else if (text.includes('scan') && scanRef.current) {
-          scanRef.current();
-        } else if ((text.includes('log out') || text.includes('logout')) && logoutRef.current) {
-          logoutRef.current();
-        } else if (text.includes('ask') && askRef.current) {
-          askRef.current();
-        } else if (text.includes('who') && commRef.current) {
-          commRef.current();
-        } else if ((text.includes('near') || text.includes('closest')) && nearestRef.current) {
-          nearestRef.current();
-        } else if (text.includes('cards') && cardsRef.current) {
-          cardsRef.current();
-        } else if (text.includes('product') && productsRef.current) {
-          productsRef.current();
-        } else if (text.includes('money') && moneyRef.current) {
-          moneyRef.current();
-        } else if ((text.includes('light') || text.includes('traffic') || text.includes('\u0636\u0648\u0621')) && lightRef.current) {
-          lightRef.current();
+        if (isListenRecordingRef.current) {
+          lastSpeechResultRef.current = text;
         }
-      };
-
-      const onSpeechError = () => {
-        isVoiceListeningRef.current = false;
-        setIsListening(false);
-        if (isFocused && !shouldBlock()) setTimeout(startListening, 1000);
-      };
-
-      const onSpeechEnd = () => {
-        isVoiceListeningRef.current = false;
-        setIsListening(false);
-        if (isFocused && !shouldBlock()) setTimeout(startListening, 1000);
       };
 
       Voice.onSpeechResults = onSpeechResults;
       Voice.onSpeechPartialResults = onSpeechResults;
-      Voice.onSpeechError = onSpeechError;
-      Voice.onSpeechEnd = onSpeechEnd;
-
-      if (!shouldBlock()) startListening();
+      Voice.onSpeechError = () => {};
+      Voice.onSpeechEnd = () => {};
 
       return () => {
         isFocused = false;
-        isVoiceListeningRef.current = false;
         Voice.destroy().then(() => Voice.removeAllListeners()).catch(() => { });
-        setIsListening(false);
       };
-    }, []),
+    }, [cancelTranscription])
   );
 
   return (
@@ -935,231 +1021,245 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       </View>
 
       {isCommunicating ? (
-        <View style={StyleSheet.absoluteFill}>
-          {commDescription ? (
-            <SafeAreaView style={styles.askResultContainer}>
-              <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Who's there?</Text>
-                <Text style={styles.askResultText}>{commDescription}</Text>
-                <View style={styles.askResultButtons}>
-                  <TouchableOpacity
-                    style={styles.askPlayButton}
-                    onPress={() => speakText(commDescription)}
-                  >
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.askExitButton}
-                    onPress={dismissCommunicate}
-                  >
-                    <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
-                  </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {commDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Who's there?</Text>
+                  <Text style={styles.askResultText}>{commDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity
+                      style={styles.askPlayButton}
+                      onPress={() => speakText(commDescription)}
+                    >
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.askExitButton}
+                      onPress={dismissCommunicate}
+                    >
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>
+                  {commLoading ? 'Checking...' : 'Scanning'}
+                </Text>
+                {commLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
               </View>
-            </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>
-                {commLoading ? 'Checking...' : 'Scanning'}
-              </Text>
-              {commLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
       ) : isAsking ? (
-        <View style={StyleSheet.absoluteFill}>
-          {askDescription ? (
-            <SafeAreaView style={styles.askResultContainer}>
-              <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Scene Description</Text>
-                <Text style={styles.askResultText}>{askDescription}</Text>
-                <View style={styles.askResultButtons}>
-                  <TouchableOpacity
-                    style={styles.askPlayButton}
-                    onPress={async () => {
-                      try {
-                        if (askSoundRef.current) {
-                          await askSoundRef.current.replayAsync();
-                        }
-                      } catch { }
-                    }}
-                  >
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.askExitButton}
-                    onPress={dismissAsk}
-                  >
-                    <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
-                  </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {askDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Scene Description</Text>
+                  <Text style={styles.askResultText}>{askDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity
+                      style={styles.askPlayButton}
+                      onPress={async () => {
+                        try {
+                          if (askSoundRef.current) {
+                            await askSoundRef.current.replayAsync();
+                          }
+                        } catch { }
+                      }}
+                    >
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.askExitButton}
+                      onPress={dismissAsk}
+                    >
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>
+                  {askLoading ? 'Analyzing scene...' : 'Capturing'}
+                </Text>
+                {askLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
               </View>
-            </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>
-                {askLoading ? 'Analyzing scene...' : 'Capturing'}
-              </Text>
-              {askLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
       ) : isNearest ? (
-        <View style={StyleSheet.absoluteFill}>
-          {nearestDescription ? (
-            <SafeAreaView style={styles.askResultContainer}>
-              <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Nearest Object</Text>
-                <Text style={styles.askResultText}>{nearestDescription}</Text>
-                <View style={styles.askResultButtons}>
-                  <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(nearestDescription)}>
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.askExitButton} onPress={dismissNearest}>
-                    <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
-                  </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {nearestDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Nearest Object</Text>
+                  <Text style={styles.askResultText}>{nearestDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(nearestDescription)}>
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.askExitButton} onPress={dismissNearest}>
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>{nearestLoading ? 'Locating...' : 'Scanning'}</Text>
+                {nearestLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
               </View>
-            </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>{nearestLoading ? 'Locating...' : 'Scanning'}</Text>
-              {nearestLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
       ) : isCards ? (
-        <View style={StyleSheet.absoluteFill}>
-          {cardsDescription ? (
-            <SafeAreaView style={styles.askResultContainer}>
-              <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Cards</Text>
-                <Text style={styles.askResultText}>{cardsDescription}</Text>
-                <View style={styles.askResultButtons}>
-                  <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(cardsDescription)}>
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.askExitButton} onPress={dismissCards}>
-                    <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
-                  </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {cardsDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Cards</Text>
+                  <Text style={styles.askResultText}>{cardsDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(cardsDescription)}>
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.askExitButton} onPress={dismissCards}>
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>{cardsLoading ? 'Analyzing...' : 'Capturing'}</Text>
+                {cardsLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
               </View>
-            </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>{cardsLoading ? 'Analyzing...' : 'Capturing'}</Text>
-              {cardsLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
       ) : isProducts ? (
-        <View style={StyleSheet.absoluteFill}>
-          {productsDescription ? (
-            <SafeAreaView style={styles.askResultContainer}>
-              <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Products</Text>
-                <Text style={styles.askResultText}>{productsDescription}</Text>
-                <View style={styles.askResultButtons}>
-                  <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(productsDescription)}>
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.askExitButton} onPress={dismissProducts}>
-                    <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
-                  </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {productsDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Products</Text>
+                  <Text style={styles.askResultText}>{productsDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(productsDescription)}>
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.askExitButton} onPress={dismissProducts}>
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>{productsLoading ? 'Analyzing...' : 'Capturing'}</Text>
+                {productsLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
               </View>
-            </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>{productsLoading ? 'Analyzing...' : 'Capturing'}</Text>
-              {productsLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
       ) : isMoney ? (
-        <View style={StyleSheet.absoluteFill}>
-          {moneyDescription ? (
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
+            {moneyDescription ? (
+              <SafeAreaView style={styles.askResultContainer}>
+                <View style={styles.askResultBox}>
+                  <Text style={styles.askResultTitle}>Money</Text>
+                  <Text style={styles.askResultText}>{moneyDescription}</Text>
+                  <View style={styles.askResultButtons}>
+                    <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(moneyDescription)}>
+                      <Ionicons name="volume-high" size={20} color={colors.white} />
+                      <Text style={styles.askPlayText}>Replay</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.askExitButton} onPress={dismissMoney}>
+                      <Ionicons name="exit-outline" size={20} color={colors.white} />
+                      <Text style={styles.askExitText}>Exit</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </SafeAreaView>
+            ) : (
+              <View style={styles.askCaptureOverlay}>
+                <Text style={styles.askCaptureText}>{moneyLoading ? 'Analyzing...' : 'Capturing'}</Text>
+                {moneyLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
+              </View>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
+      ) : isLight ? (
+        <TouchableWithoutFeedback onPress={handleScreenTap}>
+          <View style={StyleSheet.absoluteFill}>
             <SafeAreaView style={styles.askResultContainer}>
               <View style={styles.askResultBox}>
-                <Text style={styles.askResultTitle}>Money</Text>
-                <Text style={styles.askResultText}>{moneyDescription}</Text>
+                {lightAvailable === false ? (
+                  <>
+                    <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" style={{ marginBottom: 8 }} />
+                    <Text style={styles.askResultTitle}>Light Sensor</Text>
+                    <Text style={styles.askResultText}>Light sensor not available on this device</Text>
+                  </>
+                ) : (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 }}>
+                      <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4CD964' }} />
+                      <Text style={styles.askResultTitle}>Light Monitor</Text>
+                    </View>
+                    <Text style={styles.lightLuxText}>{lightLux.toFixed(0)} lux</Text>
+                    <View style={styles.lightBarContainer}>
+                      <View
+                        style={[
+                          styles.lightBarFill,
+                          {
+                            width: `${Math.min(lightLux / 100, 1) * 100}%`,
+                            backgroundColor:
+                              lightLux < 10 ? '#FF3B30' :
+                                lightLux < 100 ? '#FFCC00' : '#4CD964',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.askResultText}>
+                      {lightLux < 10 ? 'Very dark' :
+                        lightLux < 50 ? 'Dark' :
+                          lightLux < 200 ? 'Indoor light' :
+                            lightLux < 1000 ? 'Bright' :
+                              lightLux < 5000 ? 'Very bright' : 'Direct sunlight'}
+                    </Text>
+                  </>
+                )}
                 <View style={styles.askResultButtons}>
-                  <TouchableOpacity style={styles.askPlayButton} onPress={() => speakText(moneyDescription)}>
-                    <Ionicons name="volume-high" size={20} color={colors.white} />
-                    <Text style={styles.askPlayText}>Replay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.askExitButton} onPress={dismissMoney}>
+                  <TouchableOpacity style={styles.askExitButton} onPress={dismissLight}>
                     <Ionicons name="exit-outline" size={20} color={colors.white} />
-                    <Text style={styles.askExitText}>Exit</Text>
+                    <Text style={styles.askExitText}>Stop Light</Text>
                   </TouchableOpacity>
                 </View>
               </View>
             </SafeAreaView>
-          ) : (
-            <View style={styles.askCaptureOverlay}>
-              <Text style={styles.askCaptureText}>{moneyLoading ? 'Analyzing...' : 'Capturing'}</Text>
-              {moneyLoading && <ActivityIndicator color={colors.white} style={{ marginTop: 12 }} />}
-            </View>
-          )}
-        </View>
-      ) : isLight ? (
-        <View style={StyleSheet.absoluteFill}>
-          <SafeAreaView style={styles.askResultContainer}>
-            <View style={styles.askResultBox}>
-              {lightAvailable === false ? (
-                <>
-                  <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" style={{ marginBottom: 8 }} />
-                  <Text style={styles.askResultTitle}>Light Sensor</Text>
-                  <Text style={styles.askResultText}>Light sensor not available on this device</Text>
-                </>
-              ) : (
-                <>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 }}>
-                    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4CD964' }} />
-                    <Text style={styles.askResultTitle}>Light Monitor</Text>
-                  </View>
-                  <Text style={styles.lightLuxText}>{lightLux.toFixed(0)} lux</Text>
-                  <View style={styles.lightBarContainer}>
-                    <View
-                      style={[
-                        styles.lightBarFill,
-                        {
-                          width: `${Math.min(lightLux / 100, 1) * 100}%`,
-                          backgroundColor:
-                            lightLux < 10 ? '#FF3B30' :
-                              lightLux < 100 ? '#FFCC00' : '#4CD964',
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.askResultText}>
-                    {lightLux < 10 ? 'Very dark' :
-                      lightLux < 50 ? 'Dark' :
-                        lightLux < 200 ? 'Indoor light' :
-                          lightLux < 1000 ? 'Bright' :
-                            lightLux < 5000 ? 'Very bright' : 'Direct sunlight'}
-                  </Text>
-                </>
-              )}
-              <View style={styles.askResultButtons}>
-                <TouchableOpacity style={styles.askExitButton} onPress={dismissLight}>
-                  <Ionicons name="exit-outline" size={20} color={colors.white} />
-                  <Text style={styles.askExitText}>Stop Light</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        </View>
+          </View>
+        </TouchableWithoutFeedback>
       ) : isAssistanceActive ? (
         <View pointerEvents="box-none" style={styles.aiOverlay}>
           <View style={[styles.aiBox, { top: '20%', left: '12%' }]} />
@@ -1275,12 +1375,16 @@ export function VideoAssistanceScreen({ navigation }: Props) {
         </View>
       ) : (
         <View style={styles.bottomOverlay}>
-          <View style={styles.listeningIndicator}>
-            <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-              <Ionicons name="mic" size={20} color="#FF3B30" />
-            </Animated.View>
-            <Text style={styles.listeningText}>Listening for 'Start'...</Text>
-          </View>
+          {isListenRecording && (
+            <View style={styles.listeningOverlayContainer}>
+              <Animated.View style={[styles.listeningPulseRing, { transform: [{ scale: pulseAnim }] }]} />
+              <View style={styles.listeningCard}>
+                <Ionicons name="mic" size={40} color="#FF3B30" />
+                <Text style={styles.listeningOverlayTitle}>Listening</Text>
+                <Text style={styles.listeningOverlaySubtitle}>Speak your command</Text>
+              </View>
+            </View>
+          )}
 
           <View style={styles.buttonRow}>
             <TouchableOpacity
@@ -1292,6 +1396,22 @@ export function VideoAssistanceScreen({ navigation }: Props) {
             >
               <Text style={styles.startButtonText}>START</Text>
             </TouchableOpacity>
+            <Pressable
+              style={({ pressed }) => [
+                styles.listenButton,
+                (pressed || isListenRecording) && styles.listenButtonActive
+              ]}
+              onPressIn={startListenRecording}
+              onPressOut={stopListenRecording}
+              accessibilityLabel="Voice Control"
+              accessibilityHint="Hold to speak voice commands"
+            >
+              <Ionicons name="mic" size={24} color={isListenRecording ? colors.white : '#FF3B30'} />
+              <Text style={[styles.listenButtonText, { color: isListenRecording ? colors.white : '#FF3B30' }]}>LISTEN</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.buttonRow}>
             <TouchableOpacity
               style={styles.askButton}
               onPress={handleAsk}
@@ -1316,7 +1436,16 @@ export function VideoAssistanceScreen({ navigation }: Props) {
               <Ionicons name="locate-outline" size={22} color={colors.white} />
               <Text style={styles.nearestButtonText}>NEAREST</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.lightButton}
+              onPress={handleLight}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="sunny-outline" size={22} color={colors.white} />
+              <Text style={styles.lightButtonText}>LIGHT</Text>
+            </TouchableOpacity>
           </View>
+
           <View style={styles.buttonRow}>
             <TouchableOpacity style={styles.cardsButton} onPress={handleCards} activeOpacity={0.8}>
               <Ionicons name="wallet-outline" size={22} color={colors.white} />
@@ -1329,10 +1458,6 @@ export function VideoAssistanceScreen({ navigation }: Props) {
             <TouchableOpacity style={styles.moneyButton} onPress={handleMoney} activeOpacity={0.8}>
               <Ionicons name="cash-outline" size={22} color={colors.white} />
               <Text style={styles.moneyButtonText}>MONEY</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.lightButton} onPress={handleLight} activeOpacity={0.8}>
-              <Ionicons name="sunny-outline" size={22} color={colors.white} />
-              <Text style={styles.lightButtonText}>LIGHT</Text>
             </TouchableOpacity>
           </View>
           {isVisuallyImpaired && (
@@ -1618,5 +1743,58 @@ const styles = StyleSheet.create({
     shadowRadius: 3, elevation: 3,
   },
   logOutButtonText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' },
+  listenButton: {
+    width: 90, height: 90, borderRadius: 45,
+    backgroundColor: 'rgba(255, 59, 48, 0.1)',
+    borderWidth: 2, borderColor: '#FF3B30',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15,
+    shadowRadius: 6, elevation: 6,
+  },
+  listenButtonActive: {
+    backgroundColor: '#FF3B30',
+  },
+  listenButtonText: {
+    fontSize: 14, fontWeight: 'bold', marginTop: 2,
+  },
+  listeningOverlayContainer: {
+    position: 'absolute',
+    top: -300,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(10, 25, 49, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  listeningPulseRing: {
+    position: 'absolute',
+    width: 140, height: 140, borderRadius: 70,
+    borderWidth: 4, borderColor: '#FF3B30',
+    backgroundColor: 'rgba(255, 59, 48, 0.25)',
+  },
+  listeningCard: {
+    width: 220, height: 220, borderRadius: 110,
+    backgroundColor: colors.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  listeningOverlayTitle: {
+    color: colors.textPrimary,
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginTop: 12,
+  },
+  listeningOverlaySubtitle: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    marginTop: 4,
+  },
 });
 

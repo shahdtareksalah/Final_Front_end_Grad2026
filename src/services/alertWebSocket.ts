@@ -49,7 +49,8 @@ export class AlertWebSocketClient {
 
   constructor(url?: string) {
     // this.url = url ?? 'ws://192.168.100.9.1.107:8001/ws/alerts/';
-    this.url = url ?? 'ws://192.168.1.66:8001/ws/alerts/';
+    // this.url = url ?? 'ws://192.168.1.66:8001/ws/alerts/';
+    this.url = url ?? 'wss://refq-rafeeq-ai.hf.space/ws/alerts/';
   }
 
   connect() {

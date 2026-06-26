@@ -5,10 +5,12 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
   ScrollView,
   Dimensions,
 } from 'react-native';
+import * as Speech from 'expo-speech';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -46,6 +48,44 @@ export function OCRScreen({ navigation, route }: Props) {
   const [audioBase64, setAudioBase64] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
 
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleScreenTap = () => {
+    tapCountRef.current += 1;
+
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current);
+    }
+
+    if (tapCountRef.current === 3) {
+      tapCountRef.current = 0;
+      tapTimerRef.current = null;
+      Speech.speak("Going back");
+      if (soundRef.current) soundRef.current.unloadAsync();
+      navigation.goBack();
+      return;
+    }
+
+    tapTimerRef.current = setTimeout(() => {
+      const finalCount = tapCountRef.current;
+      tapCountRef.current = 0;
+      tapTimerRef.current = null;
+
+      if (finalCount === 1) {
+        Speech.speak("Reading");
+        runOCR();
+      } else if (finalCount === 2) {
+        if (audioBase64) {
+          Speech.speak("Repeating");
+          playAudio(audioBase64);
+        } else {
+          Speech.speak("No audio to repeat");
+        }
+      }
+    }, 300);
+  };
+
   useEffect(() => {
     const setupAudio = async () => {
       try {
@@ -65,6 +105,9 @@ export function OCRScreen({ navigation, route }: Props) {
     return () => {
       if (soundRef.current) {
         soundRef.current.unloadAsync();
+      }
+      if (tapTimerRef.current) {
+        clearTimeout(tapTimerRef.current);
       }
     };
   }, []);
@@ -181,70 +224,74 @@ export function OCRScreen({ navigation, route }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <AppHeader
-        title="SmartAid Reader"
-        onBack={() => {
-          if (soundRef.current) soundRef.current.unloadAsync();
-          navigation.goBack();
-        }}
-      />
+      <TouchableWithoutFeedback onPress={handleScreenTap}>
+        <View style={{ flex: 1 }}>
+          <AppHeader
+            title="SmartAid Reader"
+            onBack={() => {
+              if (soundRef.current) soundRef.current.unloadAsync();
+              navigation.goBack();
+            }}
+          />
 
-      <View style={styles.previewContainer}>
-        <CameraView
-          ref={cameraRef}
-          style={StyleSheet.absoluteFill}
-          onCameraReady={() => setCameraReady(true)}
-        />
+          <View style={styles.previewContainer}>
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              onCameraReady={() => setCameraReady(true)}
+            />
 
-        {/* Viewfinder Frame overlay */}
-        <View style={styles.viewfinderContainer}>
-          <View style={styles.viewfinderFrame}>
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
+            {/* Viewfinder Frame overlay */}
+            <View style={styles.viewfinderContainer}>
+              <View style={styles.viewfinderFrame}>
+                <View style={[styles.corner, styles.topLeft]} />
+                <View style={[styles.corner, styles.topRight]} />
+                <View style={[styles.corner, styles.bottomLeft]} />
+                <View style={[styles.corner, styles.bottomRight]} />
+              </View>
+            </View>
+
+            {isScanning && (
+              <View style={styles.scannerOverlay}>
+                <ActivityIndicator size="large" color={colors.white} />
+                <Text style={styles.scanningText}>Extracting text...</Text>
+              </View>
+            )}
+          </View>
+
+          <DashboardCard title="Extracted Text Output" style={styles.resultCard}>
+            <View style={[styles.textWrapper, { maxHeight: ocrContainerMaxHeight }]}>
+              <ScrollView
+                nestedScrollEnabled={true}
+                showsVerticalScrollIndicator={true}
+                contentContainerStyle={styles.textScrollContent}
+              >
+                <Text style={[styles.ocrText, { fontSize: fontSizeOcr }]}>
+                  {ocrText || 'Point the camera at a printed document and tap capture to read aloud.'}
+                </Text>
+              </ScrollView>
+            </View>
+          </DashboardCard>
+
+          <View style={[styles.footer, isTablet && styles.footerTablet]}>
+            <AppButton
+              title="Capture & Read"
+              onPress={runOCR}
+              loading={isScanning}
+              icon="scan-outline"
+              style={isTablet ? styles.btnTablet : styles.btn}
+            />
+            <AppButton
+              title="Repeat Aloud"
+              variant="outline"
+              onPress={() => audioBase64 && playAudio(audioBase64)}
+              disabled={!audioBase64 || isScanning}
+              icon="volume-high-outline"
+              style={isTablet ? styles.btnTablet : styles.btn}
+            />
           </View>
         </View>
-
-        {isScanning && (
-          <View style={styles.scannerOverlay}>
-            <ActivityIndicator size="large" color={colors.white} />
-            <Text style={styles.scanningText}>Extracting text...</Text>
-          </View>
-        )}
-      </View>
-
-      <DashboardCard title="Extracted Text Output" style={styles.resultCard}>
-        <View style={[styles.textWrapper, { maxHeight: ocrContainerMaxHeight }]}>
-          <ScrollView
-            nestedScrollEnabled={true}
-            showsVerticalScrollIndicator={true}
-            contentContainerStyle={styles.textScrollContent}
-          >
-            <Text style={[styles.ocrText, { fontSize: fontSizeOcr }]}>
-              {ocrText || 'Point the camera at a printed document and tap capture to read aloud.'}
-            </Text>
-          </ScrollView>
-        </View>
-      </DashboardCard>
-
-      <View style={[styles.footer, isTablet && styles.footerTablet]}>
-        <AppButton
-          title="Capture & Read"
-          onPress={runOCR}
-          loading={isScanning}
-          icon="scan-outline"
-          style={isTablet ? styles.btnTablet : styles.btn}
-        />
-        <AppButton
-          title="Repeat Aloud"
-          variant="outline"
-          onPress={() => audioBase64 && playAudio(audioBase64)}
-          disabled={!audioBase64 || isScanning}
-          icon="volume-high-outline"
-          style={isTablet ? styles.btnTablet : styles.btn}
-        />
-      </View>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }
