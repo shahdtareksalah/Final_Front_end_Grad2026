@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // 💡 هنا تقدري تغيري الـ IP المباشر بتاع جهازك اللي شغال عليه سيرفر Django بكل سهولة
 // export const API_BASE_URL = 'http://192.168.100.9.1.107:8000';
-export const API_BASE_URL = 'http://192.168.1.16:8000';
+export const API_BASE_URL = 'http://192.168.0.166:8000';
 export const API_PATHS = {
   read: '/ai/read/',
   describe: '/ai/describe/',

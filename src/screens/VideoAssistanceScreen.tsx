@@ -1308,9 +1308,9 @@ export function VideoAssistanceScreen({ navigation }: Props) {
         </TouchableWithoutFeedback>
       ) : isAssistanceActive ? (
         <View pointerEvents="box-none" style={styles.aiOverlay}>
-          <View style={[styles.aiBox, { top: '20%', left: '12%' }]} />
+          {/* <View style={[styles.aiBox, { top: '20%', left: '12%' }]} />
           <View style={[styles.aiBox, { top: '45%', left: '28%', width: 140 }]} />
-          <Text style={styles.aiLabel}>AI assist overlay active</Text>
+          <Text style={styles.aiLabel}>AI assist overlay active</Text> */}
 
           <View style={styles.statusBadge}>
             <View
@@ -1602,12 +1602,12 @@ const styles = StyleSheet.create({
   },
   cameraPlaceholder: { flex: 1, backgroundColor: '#000' },
   aiOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', padding: 16, zIndex: 5 },
-  aiBox: { position: 'absolute', width: 120, height: 60, borderWidth: 2, borderColor: colors.primary, borderRadius: 8 },
-  aiLabel: {
-    position: 'absolute', top: 105, left: 20, alignSelf: 'flex-start',
-    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
-    backgroundColor: 'rgba(10, 25, 49, 0.8)', color: colors.white, fontWeight: '600',
-  },
+  // aiBox: { position: 'absolute', width: 120, height: 60, borderWidth: 2, borderColor: colors.primary, borderRadius: 8 },
+  // aiLabel: {
+  //   position: 'absolute', top: 105, left: 20, alignSelf: 'flex-start',
+  //   paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
+  //   backgroundColor: 'rgba(10, 25, 49, 0.8)', color: colors.white, fontWeight: '600',
+  // },
   bottomOverlay: {
     position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center', zIndex: 10,
     backgroundColor: 'rgba(246, 250, 253, 0.85)',
