@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
+import { useGeofence } from '../hooks/useGeofence';
 import type { NormalizedSafeZone } from '../utils/locationNormalizers';
 
 // Design System Components
@@ -51,6 +52,11 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
     fetchSafeZones,
   } = useSafety();
 
+  const { data: geofenceData, loading: geofenceLoading } = useGeofence({
+    childId: dependentId,
+    pollingIntervalMs: 10000,
+  });
+
   useEffect(() => {
     const childZones = safeZones.filter(
       (z) => !z.dependentId || String(z.dependentId) === String(dependentId),
@@ -79,6 +85,8 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
       const runFetch = async () => {
         try {
           await fetchSafeZones(dependentId);
+        } catch (e) {
+          // ignore
         } finally {
           if (!cancelled) setIsLoadingZones(false);
         }
@@ -132,6 +140,43 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
+        {/* Live Status and Location Updates Card */}
+        <DashboardCard style={styles.locationCard}>
+          <Text style={styles.cardHeaderTitle}>Last Location Update</Text>
+          {geofenceLoading && !geofenceData ? (
+            <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 12 }} />
+          ) : geofenceData?.child_location ? (
+            <View>
+              <View style={styles.locationMainRow}>
+                <View style={styles.locationPinWrap}>
+                  <Ionicons name="location-sharp" size={24} color={colors.primary} />
+                </View>
+                <View style={styles.locationInfo}>
+                  <Text style={styles.locationTitle}>Dependent Coordinates</Text>
+                  <Text style={styles.locationCoords}>
+                    Lat: {geofenceData.child_location.lat.toFixed(5)}, Lon: {geofenceData.child_location.lon.toFixed(5)}
+                  </Text>
+                  <Text style={styles.locationTime}>
+                    Updated: {new Date(geofenceData.child_location.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  </Text>
+                </View>
+                <StatusBadge
+                  type={geofenceData.safety_status.is_safe ? 'success' : 'danger'}
+                  label={geofenceData.safety_status.is_safe ? 'Safe' : 'Unsafe'}
+                />
+              </View>
+              {!geofenceData.safety_status.is_safe && (
+                <View style={styles.alertMsgContainer}>
+                  <Ionicons name="warning" size={16} color={colors.error} />
+                  <Text style={styles.alertMsgText}>{geofenceData.safety_status.alert_message}</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.noLocationText}>No recent location updates found.</Text>
+          )}
+        </DashboardCard>
+
         <DashboardCard style={styles.sectionCard}>
           {/* Custom Header Row */}
           <View style={styles.sectionHeader}>
@@ -144,6 +189,13 @@ export function ParentDashboardLocationScreen({ navigation, route }: Props) {
             </View>
             <StatusBadge type="info" label={`${displayedZones.length} Total`} />
           </View>
+
+          <AppButton 
+            title="Track Live Location" 
+            onPress={() => (navigation as any).navigate('ChildLocation', { childId: dependentId })} 
+            icon="map-outline"
+            style={styles.trackBtn} 
+          />
 
           <AppButton 
             title="Create Safe Zone" 
@@ -205,6 +257,70 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 40 },
+  locationCard: {
+    marginTop: 20,
+    padding: 20,
+  },
+  cardHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: 14,
+  },
+  locationMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  locationPinWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#E1F0FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locationInfo: {
+    flex: 1,
+  },
+  locationTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  locationCoords: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  locationTime: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  alertMsgContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFEBEE',
+    padding: 10,
+    borderRadius: 10,
+    marginTop: 12,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+  },
+  alertMsgText: {
+    fontSize: 12,
+    color: colors.error,
+    fontWeight: '600',
+    flex: 1,
+  },
+  noLocationText: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginVertical: 12,
+  },
   
   // Section Card container
   sectionCard: {
@@ -239,6 +355,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  trackBtn: {
+    marginBottom: 10,
+    width: '100%',
+  },
   createBtn: { 
     marginBottom: 20,
     width: '100%',

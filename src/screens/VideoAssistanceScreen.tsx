@@ -8,6 +8,7 @@ import {
   Pressable,
   ActivityIndicator,
   Animated,
+  Modal,
   Platform,
   PermissionsAndroid,
 } from 'react-native';
@@ -21,7 +22,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { colors } from '../theme/colors';
 import { useLightSonification } from '../utils/lightSonification';
-import { startWebRTCSession, stopWebRTCSession, WebRTCSession } from '../services/webrtcService';
+import {
+  startWebRTCSession,
+  stopWebRTCSession,
+  WebRTCSession,
+  AssistanceMode,
+} from '../services/webrtcService';
 import { AlertWebSocketClient, AlertMessage, BboxEntry } from '../services/alertWebSocket';
 import { AssistantWebSocketClient } from '../services/assistantService';
 import { AuthContext } from '../context/AuthContext';
@@ -68,6 +74,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   const isVisuallyImpaired = auth?.user?.role === 'visually_impaired';
 
   const [isAssistanceActive, setIsAssistanceActive] = useState(false);
+  const [showModeSelection, setShowModeSelection] = useState(false);
+  const [assistanceMode, setAssistanceMode] = useState<AssistanceMode | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [pulseAnim] = useState(new Animated.Value(1));
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
@@ -82,6 +90,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
   const isQueryActiveRef = useRef(false);
 
   const startAssistanceRef = useRef<(() => void) | null>(null);
+  const onModeSelectedRef = useRef<((mode: AssistanceMode) => void) | null>(null);
+  const showModeSelectionRef = useRef(false);
   const askRef = useRef<(() => void) | null>(null);
   const commRef = useRef<(() => void) | null>(null);
   const nearestRef = useRef<(() => void) | null>(null);
@@ -283,6 +293,16 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       const recognizedText = lastSpeechResultRef.current.trim().toLowerCase();
       console.log('[Voice Debug] Recognized Speech:', recognizedText);
       if (recognizedText) {
+        if (showModeSelectionRef.current && onModeSelectedRef.current) {
+          if (recognizedText.includes('detection')) {
+            onModeSelectedRef.current('detection');
+            return;
+          }
+          if (recognizedText.includes('navigation')) {
+            onModeSelectedRef.current('navigation');
+            return;
+          }
+        }
         if (recognizedText.includes('start') && startAssistanceRef.current) {
           console.log('[Voice Debug] Matched Command: start. Executing startAssistanceRef.');
           startAssistanceRef.current();
@@ -352,6 +372,8 @@ export function VideoAssistanceScreen({ navigation }: Props) {
 
     Speech.stop();
     setConnectionStatus('idle');
+    setAssistanceMode(null);
+    setShowModeSelection(false);
   }, [lightStop]);
 
   const captureWithLiveCamera = useCallback(async (quality = 0.8) => {
@@ -819,10 +841,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     [alertFadeAnim],
   );
 
-  const onStartAssistance = useCallback(async () => {
+  const onStartAssistance = useCallback(async (mode: AssistanceMode) => {
     if (isAssistanceActive || isActiveRef.current) return;
     isActiveRef.current = true;
     setIsAssistanceActive(true);
+    setAssistanceMode(mode);
     setLastAlert('');
     setConnectionStatus('connecting');
 
@@ -832,10 +855,14 @@ export function VideoAssistanceScreen({ navigation }: Props) {
       setIsListening(false);
     } catch { /* ignore */ }
 
-    Speech.speak('Assistant starting. I am now scanning your surroundings.', { language: 'en' });
+    const modeLabel = mode === 'detection' ? 'detection' : 'navigation';
+    Speech.speak(
+      `Assistant starting in ${modeLabel} mode. I am now scanning your surroundings.`,
+      { language: 'en' },
+    );
 
     try {
-      const session = await startWebRTCSession();
+      const session = await startWebRTCSession(mode);
       webrtcSessionRef.current = session;
       setConnectionStatus('connected');
 
@@ -899,7 +926,26 @@ export function VideoAssistanceScreen({ navigation }: Props) {
     }
   }, [isAssistanceActive, handleAlertReceived]);
 
-  startAssistanceRef.current = onStartAssistance;
+  const onStartPress = useCallback(() => {
+    if (isAssistanceActive || isActiveRef.current) return;
+    setShowModeSelection(true);
+    Speech.speak('Choose Detection Mode or Navigation Mode.', { language: 'en' });
+  }, [isAssistanceActive]);
+
+  const onModeSelected = useCallback(
+    (mode: AssistanceMode) => {
+      setShowModeSelection(false);
+      onStartAssistance(mode);
+    },
+    [onStartAssistance],
+  );
+
+  startAssistanceRef.current = onStartPress;
+  onModeSelectedRef.current = onModeSelected;
+
+  useEffect(() => {
+    showModeSelectionRef.current = showModeSelection;
+  }, [showModeSelection]);
 
   const confirmTranscription = useCallback(() => {
     if (assistantWsRef.current) {
@@ -1284,7 +1330,11 @@ export function VideoAssistanceScreen({ navigation }: Props) {
             />
             <Text style={styles.statusText}>
               {connectionStatus === 'connected'
-                ? 'Streaming'
+                ? assistanceMode === 'navigation'
+                  ? 'Navigation'
+                  : assistanceMode === 'detection'
+                    ? 'Detection'
+                    : 'Streaming'
                 : connectionStatus === 'connecting'
                   ? 'Connecting...'
                   : connectionStatus === 'error'
@@ -1389,9 +1439,9 @@ export function VideoAssistanceScreen({ navigation }: Props) {
           <View style={styles.buttonRow}>
             <TouchableOpacity
               style={styles.startButton}
-              onPress={onStartAssistance}
+              onPress={onStartPress}
               accessibilityLabel="Start Assistance"
-              accessibilityHint="Activates the AI camera to detect objects"
+              accessibilityHint="Choose detection or navigation mode to start the AI camera"
               activeOpacity={0.8}
             >
               <Text style={styles.startButtonText}>START</Text>
@@ -1486,6 +1536,58 @@ export function VideoAssistanceScreen({ navigation }: Props) {
           )}
         </View>
       )}
+
+      <Modal
+        visible={showModeSelection}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowModeSelection(false)}
+      >
+        <View style={styles.modeModalBackdrop}>
+          <View style={styles.modeModalCard} accessibilityViewIsModal>
+            <Text style={styles.modeModalTitle} accessibilityRole="header">
+              Select Mode
+            </Text>
+            <Text style={styles.modeModalSubtitle}>
+              Choose how the assistant should help you
+            </Text>
+
+            <TouchableOpacity
+              style={styles.modeOptionButton}
+              onPress={() => onModeSelected('detection')}
+              accessibilityRole="button"
+              accessibilityLabel="Detection Mode"
+              accessibilityHint="Starts object detection and alerts"
+              activeOpacity={0.85}
+            >
+              <Ionicons name="scan-outline" size={28} color={colors.white} />
+              <Text style={styles.modeOptionText}>Detection Mode</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modeOptionButton, styles.modeOptionButtonAlt]}
+              onPress={() => onModeSelected('navigation')}
+              accessibilityRole="button"
+              accessibilityLabel="Navigation Mode"
+              accessibilityHint="Starts navigation assistance"
+              activeOpacity={0.85}
+            >
+              <Ionicons name="navigate-outline" size={28} color={colors.white} />
+              <Text style={styles.modeOptionText}>Navigation Mode</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modeCancelButton}
+              onPress={() => setShowModeSelection(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel mode selection"
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modeCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1530,6 +1632,64 @@ const styles = StyleSheet.create({
     shadowRadius: 6, elevation: 6, borderWidth: 4, borderColor: 'rgba(255,255,255,0.4)',
   },
   startButtonText: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
+  modeModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 25, 49, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modeModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.background,
+    borderRadius: 20,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modeModalTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  modeModalSubtitle: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  modeOptionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+  modeOptionButtonAlt: {
+    backgroundColor: '#1A3D63',
+  },
+  modeOptionText: {
+    color: colors.white,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  modeCancelButton: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  modeCancelText: {
+    color: colors.textSecondary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
   askButton: {
     width: 70, height: 70, borderRadius: 35,
     flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,

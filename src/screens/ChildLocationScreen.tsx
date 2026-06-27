@@ -1,9 +1,11 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, Modal, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { useSafety } from '../context/SafetyContext';
+import { useGeofence } from '../hooks/useGeofence';
+import { OsmLeafletMap } from '../components/OsmLeafletMap';
 
 // Design System Components
 import { AppHeader } from '../components/AppHeader';
@@ -11,8 +13,77 @@ import { DashboardCard } from '../components/DashboardCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { AppButton } from '../components/AppButton';
 
-export function ChildLocationScreen({ navigation }: any) {
-  const { sendEmergency, safeZone, updateChildLocation } = useSafety();
+export function ChildLocationScreen({ navigation, route }: any) {
+  const { sendEmergency, linkedChildren, updateChildLocation } = useSafety();
+
+  const childId = route?.params?.childId || (linkedChildren && linkedChildren.length > 0 ? String(linkedChildren[0].id) : 'default-child-id');
+  const dependentName = route?.params?.dependentName || linkedChildren.find((c) => String(c.id) === String(childId))?.displayName || 'Dependent';
+  const childInfo = linkedChildren.find((c) => String(c.id) === String(childId));
+
+  useEffect(() => {
+    // Sync location on mount to make sure database is up to date
+    void updateChildLocation().catch(() => {});
+  }, []);
+
+  const { data: geofenceData, error: geofenceError, loading: geofenceLoading, refetch } = useGeofence({
+    childId,
+    pollingIntervalMs: 8000,
+  });
+
+  const handleUpdateLocation = async () => {
+    try {
+      await updateChildLocation();
+    } catch (err) {
+      console.warn('Failed to update child location via GPS:', err);
+    }
+    await refetch();
+  };
+
+  const [alertDismissed, setAlertDismissed] = useState(false);
+  const [lastAlertMessage, setLastAlertMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (geofenceData?.safety_status) {
+      const { is_safe, alert_message } = geofenceData.safety_status;
+      if (!is_safe && alert_message !== lastAlertMessage) {
+        setAlertDismissed(false);
+        setLastAlertMessage(alert_message);
+      } else if (is_safe) {
+        setAlertDismissed(false);
+        setLastAlertMessage(null);
+      }
+    }
+  }, [geofenceData, lastAlertMessage]);
+
+  const isSafe = geofenceData ? geofenceData.safety_status.is_safe : true;
+  const alertMessage = geofenceData?.safety_status.alert_message || '';
+  const lastUpdated = geofenceData?.safety_status.last_updated || 'Just now';
+
+  const childCoord = useMemo(() => {
+    if (geofenceData?.child_location) {
+      return {
+        latitude: Number(geofenceData.child_location.lat),
+        longitude: Number(geofenceData.child_location.lon),
+      };
+    }
+    return { latitude: 30.0444, longitude: 31.2357 };
+  }, [geofenceData]);
+
+  const mapSafeZones = useMemo(() => {
+    if (geofenceData?.safe_zone_config) {
+      const config = geofenceData.safe_zone_config;
+      return [
+        {
+          id: 'configured-safezone',
+          latitude: Number(config.lat),
+          longitude: Number(config.lon),
+          radius: Number(config.radius),
+          name: config.name || 'Safe Zone',
+        },
+      ];
+    }
+    return [];
+  }, [geofenceData]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -27,11 +98,15 @@ export function ChildLocationScreen({ navigation }: any) {
       <View style={styles.statusBar}>
         <View style={styles.statusBarLeft}>
           <Text style={styles.statusLabel}>Current Status</Text>
-          <StatusBadge type="success" label="Inside Safe Zone" style={styles.badge} />
+          <StatusBadge
+            type={isSafe ? 'success' : 'danger'}
+            label={isSafe ? 'Inside Safe Zone' : 'Outside Safe Zone'}
+            style={styles.badge}
+          />
         </View>
         <View style={styles.updatedRow}>
           <Ionicons name="time-outline" size={16} color={colors.textSecondary} />
-          <Text style={styles.updatedText}>Updated 2 mins ago</Text>
+          <Text style={styles.updatedText}>Updated {lastUpdated}</Text>
         </View>
       </View>
 
@@ -40,27 +115,25 @@ export function ChildLocationScreen({ navigation }: any) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {geofenceError && (
+          <View style={styles.errorBanner}>
+            <Ionicons name="warning-outline" size={18} color={colors.error} />
+            <Text style={styles.errorText}>{geofenceError}</Text>
+          </View>
+        )}
+
         <View style={styles.mapContainer}>
-          <View style={styles.safeZoneBorder} />
+          <OsmLeafletMap
+            center={childCoord}
+            zoom={14}
+            marker={childCoord}
+            safeZones={mapSafeZones}
+          />
 
           <View style={styles.dependentIndicator}>
             <Text style={styles.indicatorLabel}>ACTIVE TRACKING</Text>
-            <Text style={styles.indicatorName}>Ahmed Ali</Text>
-            <Text style={styles.indicatorDetails}>Age: 8 years</Text>
-          </View>
-
-          <View style={[styles.poiCard, styles.poiLeft]}>
-            <Ionicons name="home" size={18} color={colors.primary} />
-            <Text style={styles.poiText}>Home</Text>
-          </View>
-          <View style={[styles.poiCard, styles.poiRight]}>
-            <Ionicons name="school" size={18} color={colors.primary} />
-            <Text style={styles.poiText}>School</Text>
-          </View>
-
-          <View style={styles.mapPin}>
-            <Ionicons name="location" size={36} color={colors.primary} />
-            <View style={styles.pulseDot} />
+            <Text style={styles.indicatorName}>{dependentName}</Text>
+            <Text style={styles.indicatorDetails}>{childInfo?.subtitle || 'Online Location monitoring'}</Text>
           </View>
         </View>
 
@@ -70,9 +143,14 @@ export function ChildLocationScreen({ navigation }: any) {
               <Ionicons name="locate-outline" size={22} color={colors.primary} />
             </View>
             <View style={styles.locationDetailText}>
-              <Text style={styles.locationName}>Al-Mansour School Zone</Text>
+              <Text style={styles.locationName}>
+                {geofenceData?.safe_zone_config?.name || 'No Configured Safe Zone'}
+              </Text>
               <Text style={styles.locationSub}>
-                Configured Radius: {safeZone?.radiusMeters ?? 450} meters
+                Configured Radius:{' '}
+                {geofenceData?.safe_zone_config?.radius !== undefined
+                  ? `${geofenceData.safe_zone_config.radius} meters`
+                  : 'No radius constraints'}
               </Text>
             </View>
           </View>
@@ -81,7 +159,8 @@ export function ChildLocationScreen({ navigation }: any) {
         <View style={styles.actionsContainer}>
           <AppButton
             title="Update Location Now"
-            onPress={() => void updateChildLocation()}
+            onPress={() => void handleUpdateLocation()}
+            loading={geofenceLoading}
             icon="navigate-outline"
             style={styles.actionBtn}
           />
@@ -101,6 +180,28 @@ export function ChildLocationScreen({ navigation }: any) {
           />
         </View>
       </ScrollView>
+
+      <Modal
+        visible={!isSafe && !alertDismissed}
+        transparent
+        animationType="fade"
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Ionicons name="alert-circle" size={48} color={colors.error} />
+              <Text style={styles.modalTitle}>Safety Alert!</Text>
+            </View>
+            <Text style={styles.modalBody}>{alertMessage || 'Child has exited the designated safe zone.'}</Text>
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={() => setAlertDismissed(true)}
+            >
+              <Text style={styles.modalButtonText}>Acknowledge</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -151,18 +252,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
     position: 'relative',
-  },
-  safeZoneBorder: {
-    position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
   },
   dependentIndicator: {
     position: 'absolute',
@@ -171,6 +261,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
     top: 20,
+    left: 20,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -194,37 +285,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.border,
     marginTop: 1,
-  },
-  poiCard: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.02,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  poiLeft: { left: 20, top: 120 },
-  poiRight: { right: 20, top: 120 },
-  poiText: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
-  mapPin: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pulseDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.primary,
-    marginTop: -4,
   },
   locationDetailRow: {
     flexDirection: 'row',
@@ -259,5 +319,73 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     width: '100%',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFEBEE',
+    padding: 12,
+    marginHorizontal: 20,
+    marginTop: 15,
+    borderRadius: 10,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+  },
+  errorText: {
+    fontSize: 13,
+    color: colors.error,
+    fontWeight: '600',
+    flex: 1,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    padding: 24,
+    width: '100%',
+    maxWidth: 340,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  modalHeader: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.error,
+    marginTop: 8,
+  },
+  modalBody: {
+    fontSize: 15,
+    color: colors.textPrimary,
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 24,
+  },
+  modalButton: {
+    backgroundColor: colors.error,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+    width: '100%',
+    alignItems: 'center',
+  },
+  modalButtonText: {
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

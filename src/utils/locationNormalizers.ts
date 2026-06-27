@@ -11,6 +11,7 @@ export type NormalizedLinkedUser = {
   role: string;
   trackingEnabled: boolean;
   coordinate: Coordinate | null;
+  isSafe?: boolean | null;
 };
 
 // 💡 زيادة أمان عشان كودك القديم يفضل شغال لو مستورد الاسم القديم في مكان تاني

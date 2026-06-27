@@ -129,7 +129,7 @@ export function LoginScreen({ navigation }: any) {
         }
 
         let userRole = '';
-        const userData = data as { user?: { role?: string; [key: string]: any } };
+        const userData = data as { user?: { role?: string;[key: string]: any } };
         if (userData?.user?.role) {
           userRole = userData.user.role;
         }

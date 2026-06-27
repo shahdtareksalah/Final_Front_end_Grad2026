@@ -498,8 +498,20 @@ export function HomeScreen({ navigation }: any) {
                         </Text>
                       </View>
                       <StatusBadge
-                        type="success"
-                        label="Inside Zone"
+                        type={
+                          child.isSafe === false
+                            ? 'danger'
+                            : child.isSafe === true
+                            ? 'success'
+                            : 'info'
+                        }
+                        label={
+                          child.isSafe === false
+                            ? 'Outside Zone'
+                            : child.isSafe === true
+                            ? 'Inside Zone'
+                            : 'No Data'
+                        }
                       />
                     </View>
                   </DashboardCard>
@@ -565,8 +577,8 @@ export function HomeScreen({ navigation }: any) {
           </>
         )}
 
-        {/* Last Known Location Card */}
-        {/* {!isParent && linkedChildren && linkedChildren.length > 0 && (
+        {/* Last Known Location Card
+        {!isParent && linkedChildren && linkedChildren.length > 0 && (
           <DashboardCard title="Last Known Location">
             <View style={styles.locationContainer}>
               <View style={styles.locationPinRow}>

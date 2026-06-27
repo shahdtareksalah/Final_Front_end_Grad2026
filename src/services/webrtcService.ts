@@ -1,8 +1,8 @@
 import { mediaDevices, RTCPeerConnection, RTCSessionDescription, MediaStream } from 'react-native-webrtc';
 
 // const FASTAPI_URL = 'http://192.168.100.9.1.107:8001';
-//  const FASTAPI_URL = 'http://192.168.1.66:8001';
-const FASTAPI_URL = 'https://refq-rafeeq-ai.hf.space';
+ const FASTAPI_URL = 'http://192.168.1.16:8001';
+// const FASTAPI_URL = 'https://refq-rafeeq-ai.hf.space';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -11,13 +11,15 @@ const ICE_SERVERS = {
   ],
 };
 
+export type AssistanceMode = 'detection' | 'navigation';
+
 export interface WebRTCSession {
   pc: RTCPeerConnection;
   stream: MediaStream;
   sessionId: string;
 }
 
-export async function startWebRTCSession(): Promise<WebRTCSession> {
+export async function startWebRTCSession(mode: AssistanceMode): Promise<WebRTCSession> {
   const stream = await mediaDevices.getUserMedia({
     audio: false,
     video: {
@@ -42,6 +44,7 @@ export async function startWebRTCSession(): Promise<WebRTCSession> {
     body: JSON.stringify({
       sdp: pc.localDescription!.sdp,
       type: pc.localDescription!.type,
+      mode,
     }),
   });
 

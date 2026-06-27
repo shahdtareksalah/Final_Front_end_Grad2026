@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import * as TaskManager from 'expo-task-manager';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { triggerEmergencyAlert, type EmergencyTrigger } from '../services/alertService';
 import { apiDelete, apiGet, apiPost, API_BASE_URL, getStoredTokens } from '../api/client';
 import {
@@ -81,22 +82,43 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
     return;
   }
 
-  try {
-    const { response, data: resData } = await apiPost('/emergency/simulate-location/', {
-      location: [latest.longitude, latest.latitude],
-    });
+  console.log(`[GPS-TRACK] Background Location Task triggered: Lat: ${latest.latitude}, Lon: ${latest.longitude}`);
 
-    if (response.ok && resData && typeof resData === 'object' && (resData as { status?: string }).status === 'alert') {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Safe Zone Alert',
-          body: 'You have left your designated safe zone!',
-        },
-        trigger: null,
+  try {
+    const profileString = await AsyncStorage.getItem('user_profile');
+    let childId = '';
+    if (profileString) {
+      const profile = JSON.parse(profileString);
+      childId = profile.id || profile._id || '';
+    }
+
+    if (childId) {
+      console.log(`[GPS-TRACK] Posting location update to backend for Child ID: ${childId}...`);
+      const { response, data: resData } = await apiPost('/locations/geofence/check/', {
+        child_id: childId,
+        lat: latest.latitude,
+        lon: latest.longitude,
       });
+
+      console.log(`[GPS-TRACK] Backend Check Status: ${response.status}`, JSON.stringify(resData));
+
+      if (response.ok && resData && typeof resData === 'object') {
+        const safetyStatus = (resData as any).safety_status;
+        if (safetyStatus && safetyStatus.is_safe === false) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: '⚠️ Geofence Breach Warning',
+              body: safetyStatus.alert_message || 'You have left your designated safe zone!',
+            },
+            trigger: null,
+          });
+        }
+      }
+    } else {
+      console.log('[GPS-TRACK] Warning: No childId found in user_profile.');
     }
   } catch (err) {
-    console.log('Background sync failed:', err);
+    console.log('[GPS-TRACK] Background geofence update failed:', err);
   }
 });
 
@@ -108,8 +130,8 @@ async function ensureBackgroundUpdatesStarted() {
 
   await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
     accuracy: Location.Accuracy.Balanced,
-    timeInterval: 60000,
-    distanceInterval: 10,
+    timeInterval: 10000, // 10 seconds interval as required
+    distanceInterval: 5,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: 'SmartAid tracking active',
@@ -128,9 +150,24 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
   const [emergencyPhone, setEmergencyPhoneState] = useState('');
 
   useEffect(() => {
+    let foregroundIntervalId: NodeJS.Timeout | null = null;
+
     void (async () => {
       await Notifications.requestPermissionsAsync();
-      const [storedZone, storedPhone] = await Promise.all([loadSafeZone(), loadEmergencyContactPhone()]);
+      const [storedZone, storedPhone, profileString] = await Promise.all([
+        loadSafeZone(),
+        loadEmergencyContactPhone(),
+        AsyncStorage.getItem('user_profile'),
+      ]);
+
+      let isChild = false;
+      let childId = '';
+      if (profileString) {
+        const profile = JSON.parse(profileString);
+        isChild = profile.role === 'visually_impaired' || profile.role === 'child';
+        childId = profile.id || profile._id || '';
+      }
+
       if (storedZone) {
         setSafeZone(storedZone);
         zoneSnapshot = storedZone;
@@ -139,12 +176,59 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
         setEmergencyPhoneState(storedPhone);
         emergencyPhoneSnapshot = storedPhone;
       }
+
+      if (isChild && childId) {
+        console.log('[GPS-TRACK] Child account detected. Requesting permissions and starting tracking...');
+        
+        // Request foreground permission
+        const fg = await Location.requestForegroundPermissionsAsync();
+        if (fg.status === 'granted') {
+          console.log('[GPS-TRACK] Foreground location permission GRANTED.');
+          
+          // Setup foreground periodic location tracker (10 seconds)
+          foregroundIntervalId = setInterval(async () => {
+            try {
+              const current = await Location.getCurrentPositionAsync({
+                accuracy: Location.Accuracy.Balanced,
+              });
+              console.log(`[GPS-TRACK] Foreground GPS update: Lat: ${current.coords.latitude}, Lon: ${current.coords.longitude}`);
+              
+              const { response, data: resData } = await apiPost('/locations/geofence/check/', {
+                child_id: childId,
+                lat: current.coords.latitude,
+                lon: current.coords.longitude,
+              });
+              console.log(`[GPS-TRACK] Foreground GPS check status: ${response.status}`, JSON.stringify(resData));
+            } catch (err) {
+              console.log('[GPS-TRACK] Foreground GPS check failed:', err);
+            }
+          }, 10000);
+
+          // Request background permission
+          const bg = await Location.requestBackgroundPermissionsAsync();
+          if (bg.status === 'granted') {
+            console.log('[GPS-TRACK] Background location permission GRANTED. Starting background task...');
+            await ensureBackgroundUpdatesStarted();
+          } else {
+            console.log('[GPS-TRACK] Background location permission DENIED/Not granted.');
+          }
+        } else {
+          console.log('[GPS-TRACK] Foreground location permission DENIED.');
+        }
+      }
+
       await Promise.allSettled([
         fetchSafeZonesInternal(),
         fetchEmergencyHistoryInternal(),
         fetchLinkedUsersInternal(),
       ]);
     })();
+
+    return () => {
+      if (foregroundIntervalId) {
+        clearInterval(foregroundIntervalId);
+      }
+    };
   }, []);
 
   const fetchSafeZonesInternal = async (childId?: string) => {
@@ -190,28 +274,32 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
           const { response: locRes, data: locData } = await apiGet(
             `/locations/location/child/${child.id}/`
           );
-          if (!locRes.ok) return { childId: child.id, coordinate: null };
+          if (!locRes.ok) return { childId: child.id, coordinate: null, isSafe: null };
           const coordinate = normalizeChildLocation(locData);
-          return { childId: child.id, coordinate };
+          const isSafe = locData && typeof locData === 'object' && 'is_safe' in locData ? (locData as any).is_safe : null;
+          return { childId: child.id, coordinate, isSafe };
         } catch (error) {
-          return { childId: child.id, coordinate: null };
+          return { childId: child.id, coordinate: null, isSafe: null };
         }
       })
     );
 
-    // Merge freshly-fetched coordinates into children without clearing existing ones
+    // Merge freshly-fetched coordinates and safety status into children without clearing existing ones
     setLinkedUsers((prev) => {
-      const coordMap = new Map<string, Coordinate | null>();
+      const dataMap = new Map<string, { coordinate: Coordinate | null; isSafe: boolean | null }>();
       for (const result of locationResults) {
-        if (result.coordinate) {
-          coordMap.set(result.childId, result.coordinate);
-        }
+        dataMap.set(result.childId, { coordinate: result.coordinate, isSafe: result.isSafe });
       }
-      // If no new coords came back, keep prev as-is to avoid blank states
-      if (coordMap.size === 0) return prev;
       return prev.map((child) => {
-        const freshCoord = coordMap.get(child.id);
-        return freshCoord ? { ...child, coordinate: freshCoord } : child;
+        const fresh = dataMap.get(child.id);
+        if (fresh) {
+          return { 
+            ...child, 
+            coordinate: fresh.coordinate || child.coordinate,
+            isSafe: fresh.isSafe !== null ? fresh.isSafe : child.isSafe 
+          };
+        }
+        return child;
       });
     });
 
